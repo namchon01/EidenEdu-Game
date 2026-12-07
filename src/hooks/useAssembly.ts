@@ -154,21 +154,19 @@ export function useAssembly(): Assembly {
     later(() => playSfx('servo'), 90)
   }, [later])
 
-  /** Mission reward: the new part swoops in from nearby and locks on (stays on-camera). */
+  /**
+   * Mission reward: lock the part on in place.
+   * Do NOT fling it off-camera or mark it detached — on phones that made the
+   * solid robot (and mirrored halves) leave the hangar frame so it looked gone.
+   */
   const flyIn = useCallback(
     (id: PartId) => {
-      // Keep the solid part inside the hangar frame — a far off-screen start made the
-      // robot look "gone" while celebration played, especially on the first part.
-      offsets.current[id].set(-0.85, 0.7, 0.75)
-      setPhases((prev) => ({ ...prev, [id]: 'detached' }))
+      offsets.current[id].set(0, 0, 0)
+      setPhases((prev) => ({ ...prev, [id]: 'docked' }))
       playSfx('servo')
-      later(() => {
-        offsets.current[id].set(0, 0, 0)
-        setPhases((prev) => ({ ...prev, [id]: 'docked' }))
-      }, 160)
-      later(() => playSfx('clank'), 420)
-      later(() => playSfx('lock'), 540)
-      later(() => playSfx('powerUp'), 660)
+      later(() => playSfx('clank'), 120)
+      later(() => playSfx('lock'), 240)
+      later(() => playSfx('powerUp'), 380)
     },
     [later],
   )

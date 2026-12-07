@@ -1,5 +1,5 @@
 import { useFrame } from '@react-three/fiber'
-import { useEffect, useMemo, useRef, type ReactElement } from 'react'
+import { useMemo, useRef, type ReactElement } from 'react'
 import { MathUtils, type Group } from 'three'
 import { PART_ANCHORS, type Assembly } from '../../hooks/useAssembly'
 import type { CelebrateEvent } from '../../types/celebrate'
@@ -34,14 +34,13 @@ const SEEDS: Record<PartId, number> = {
   booster: 4.5,
 }
 
-const CELEBRATE_MS = 1800
-
 interface RobotModelProps {
   parts: Record<PartId, 0 | 1>
   cooling: boolean
   interactive: boolean
   reducedMotion: boolean
   assembly: Assembly
+  /** Kept for API compatibility; celebration is badge/SFX only so the mesh never leaves frame. */
   celebrate: CelebrateEvent | null
 }
 
@@ -57,22 +56,14 @@ export function RobotModel({
   const solid = useMemo(() => buildSkin(cooling, false), [cooling])
   const hologram = useMemo(() => buildSkin(cooling, true), [cooling])
   const settled = !assembly.anyDetached
-  const celebrateUntil = useRef(0)
-  const celebrateAction = useRef<CelebrateEvent['action'] | null>(null)
-  const celebrateStarted = useRef(0)
-  const wasCelebrating = useRef(false)
-
-  useEffect(() => {
-    if (!celebrate) return
-    celebrateAction.current = celebrate.action
-    celebrateStarted.current = performance.now()
-    celebrateUntil.current = celebrateStarted.current + CELEBRATE_MS
-    wasCelebrating.current = true
-  }, [celebrate])
+  const celebrating = Boolean(celebrate)
 
   useFrame((state, delta) => {
     const g = root.current
     if (!g) return
+
+    // Always pin a known-good pose. Celebration must not move/scale the robot —
+    // mobile hangars use overflow:hidden, and any hop/spin looked like "로봇 사라짐".
     if (reducedMotion) {
       g.position.set(0, 0, 0)
       g.rotation.set(0, 0, 0)
@@ -81,37 +72,22 @@ export function RobotModel({
     }
 
     const t = state.clock.elapsedTime
-    const now = performance.now()
-    const celebrating = now < celebrateUntil.current && celebrateAction.current
-
-    if (celebrating) {
-      const u = Math.min(1, (now - celebrateStarted.current) / CELEBRATE_MS)
-      applyCelebratePose(g, celebrateAction.current!, u)
-      wasCelebrating.current = true
-      return
-    }
-
-    // Snap back to a known-good pose so extreme celebrate transforms never leave
-    // the robot invisible or microscopic after the animation ends.
-    if (wasCelebrating.current) {
-      wasCelebrating.current = false
-      celebrateAction.current = null
-      g.position.set(0, Math.sin(t * 1.1) * 0.03, 0)
-      g.rotation.set(0, 0, 0)
-      g.scale.setScalar(1)
-      return
-    }
-
     const step = 1 - Math.pow(0.05, Math.min(delta, 0.1))
     g.position.x = MathUtils.lerp(g.position.x, 0, step)
     g.position.z = MathUtils.lerp(g.position.z, 0, step)
     g.rotation.x = MathUtils.lerp(g.rotation.x, 0, step)
     g.rotation.z = MathUtils.lerp(g.rotation.z, 0, step)
-    g.scale.x = MathUtils.lerp(g.scale.x, 1, step)
-    g.scale.y = MathUtils.lerp(g.scale.y, 1, step)
-    g.scale.z = MathUtils.lerp(g.scale.z, 1, step)
+    // Tiny happy pulse while celebrating — stays on camera.
+    const pulse = celebrating ? 1 + Math.sin(t * 10) * 0.03 : 1
+    g.scale.x = MathUtils.lerp(g.scale.x, pulse, step)
+    g.scale.y = MathUtils.lerp(g.scale.y, pulse, step)
+    g.scale.z = MathUtils.lerp(g.scale.z, pulse, step)
     g.position.y = MathUtils.lerp(g.position.y, Math.sin(t * 1.1) * 0.03, step)
-    g.rotation.y = MathUtils.lerp(g.rotation.y, settled ? Math.sin(t * 0.32) * 0.2 : 0, step)
+    g.rotation.y = MathUtils.lerp(
+      g.rotation.y,
+      settled ? Math.sin(t * (celebrating ? 1.2 : 0.32)) * (celebrating ? 0.35 : 0.2) : 0,
+      step,
+    )
   })
 
   return (
@@ -141,54 +117,4 @@ export function RobotModel({
       })}
     </group>
   )
-}
-
-/** Keep every pose inside the hangar camera frustum (overflow-hidden stage). */
-function applyCelebratePose(g: Group, action: CelebrateEvent['action'], u: number) {
-  const ease = Math.sin(u * Math.PI)
-  switch (action) {
-    case 'jump': {
-      const hops = Math.sin(u * Math.PI * 3)
-      g.position.set(0, Math.max(0, hops) * 0.35, 0)
-      g.rotation.set(0, u * Math.PI * 0.25, hops * 0.05)
-      const squash = 1 - Math.max(0, -hops) * 0.08
-      g.scale.set(1 / squash, squash, 1 / squash)
-      break
-    }
-    case 'spin': {
-      g.position.set(0, 0.06 + ease * 0.1, 0)
-      g.rotation.set(0, u * Math.PI * 2, Math.sin(u * Math.PI * 2) * 0.08)
-      g.scale.setScalar(1 + ease * 0.05)
-      break
-    }
-    case 'wave': {
-      g.position.set(Math.sin(u * Math.PI * 4) * 0.08, 0.05 * ease, 0)
-      g.rotation.set(0, Math.sin(u * Math.PI * 2) * 0.35, Math.sin(u * Math.PI * 4) * 0.18)
-      g.scale.setScalar(1)
-      break
-    }
-    case 'dance': {
-      g.position.set(Math.sin(u * Math.PI * 6) * 0.1, Math.abs(Math.sin(u * Math.PI * 6)) * 0.12, 0)
-      g.rotation.set(
-        Math.sin(u * Math.PI * 3) * 0.08,
-        Math.sin(u * Math.PI * 2) * 0.4,
-        Math.sin(u * Math.PI * 5) * 0.12,
-      )
-      g.scale.set(1 + Math.sin(u * Math.PI * 8) * 0.03, 1 - Math.sin(u * Math.PI * 8) * 0.025, 1)
-      break
-    }
-    case 'boost': {
-      const lift = Math.sin(u * Math.PI)
-      g.position.set(0, lift * 0.45, -lift * 0.08)
-      g.rotation.set(-lift * 0.18, u * Math.PI * 1.2, 0)
-      g.scale.set(1 - lift * 0.03, 1 + lift * 0.06, 1 - lift * 0.03)
-      break
-    }
-    case 'wiggle': {
-      g.position.set(Math.sin(u * Math.PI * 10) * 0.1, Math.abs(Math.sin(u * Math.PI * 8)) * 0.06, 0)
-      g.rotation.set(0, 0, Math.sin(u * Math.PI * 10) * 0.18)
-      g.scale.set(1 + Math.sin(u * Math.PI * 10) * 0.04, 1 - Math.sin(u * Math.PI * 10) * 0.03, 1)
-      break
-    }
-  }
 }

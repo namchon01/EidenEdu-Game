@@ -25,13 +25,14 @@ const PART_STYLE: Record<
   shield: { top: '36%', left: '2%', width: '22%', height: '22%', radius: '32%', z: 2 },
 }
 
+/** One gentle on-frame pulse — never translate/rotate the silhouette off-screen. */
 const CELEBRATE_CLASS: Record<CelebrateAction, string> = {
-  jump: 'animate-robot-jump',
-  spin: 'animate-robot-spin',
-  wave: 'animate-robot-wave',
-  dance: 'animate-robot-dance',
-  boost: 'animate-robot-boost',
-  wiggle: 'animate-robot-wiggle',
+  jump: 'animate-robot-pulse',
+  spin: 'animate-robot-pulse',
+  wave: 'animate-robot-pulse',
+  dance: 'animate-robot-pulse',
+  boost: 'animate-robot-pulse',
+  wiggle: 'animate-robot-pulse',
 }
 
 export function RobotSilhouette({

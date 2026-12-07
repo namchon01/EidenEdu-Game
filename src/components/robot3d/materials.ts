@@ -84,7 +84,8 @@ function ghostOf(color: string, emissiveIntensity: number): MatProps {
     emissive: color,
     emissiveIntensity,
     transparent: true,
-    opacity: 0.2,
+    // Brighter ghosts so the robot silhouette stays readable on phone screens.
+    opacity: 0.42,
     depthWrite: false,
   })
 }
