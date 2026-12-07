@@ -25,6 +25,7 @@ const PART_STYLE: Record<
   shield: { top: '36%', left: '2%', width: '22%', height: '22%', radius: '32%', z: 2 },
 }
 
+/** Distinct 2D moves, kept small so overflow hangars never look empty. */
 const CELEBRATE_CLASS: Record<CelebrateAction, string> = {
   jump: 'animate-robot-jump',
   spin: 'animate-robot-spin',
