@@ -28,3 +28,6 @@ export const CELEBRATE_LABELS: Record<CelebrateAction, string> = {
 export function pickCelebrateAction(seed = Date.now()): CelebrateAction {
   return CELEBRATE_ACTIONS[seed % CELEBRATE_ACTIONS.length]!
 }
+
+/** Keep badge/SFX and 3D pose in sync; long enough to notice after looking up from stamps. */
+export const CELEBRATE_MS = 3200

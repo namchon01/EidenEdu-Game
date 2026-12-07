@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { Gift, RotateCcw } from 'lucide-react'
 import { playSfx, isAudioUnlocked, setMuted, unlockAudio } from './audio/soundEngine'
 import { useSoundSync } from './audio/useSound'
@@ -34,6 +34,13 @@ export default function App() {
     playSfx('tap')
     game.stamp(id)
   }
+
+  // Mission stamps sit below the fold — scroll the hangar into view so the kid sees the action.
+  useEffect(() => {
+    if (!game.celebrateEvent) return
+    const hangar = document.getElementById('robot-hangar')
+    hangar?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  }, [game.celebrateEvent])
 
   const handleUnstamp = (id: string) => {
     void unlockAudio()
@@ -81,7 +88,7 @@ export default function App() {
       />
 
       <main className="relative z-10 mx-auto flex w-full max-w-lg flex-col">
-        <div className="px-4 pt-1.5 pb-0.5">
+        <div id="robot-hangar" className="scroll-mt-20 px-4 pt-1.5 pb-0.5">
           <Suspense
             fallback={
               <RobotSilhouette
