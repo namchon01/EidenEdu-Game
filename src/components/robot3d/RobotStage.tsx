@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { type Assembly } from '../../hooks/useAssembly'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
+import type { CelebrateEvent } from '../../types/celebrate'
 import {
   PART_LABELS,
   type GameMode,
@@ -9,6 +10,7 @@ import {
   type RewardItem,
 } from '../../types/game'
 import { hasWebGL } from '../../utils/webgl'
+import { CelebrateBurst } from '../CelebrateBurst'
 import { DockingAnimation } from '../DockingAnimation'
 import { RobotSilhouette } from '../RobotSilhouette'
 import { TicketRack } from '../TicketRack'
@@ -22,8 +24,10 @@ interface RobotStageProps {
   assembly: Assembly
   dockEvent: PartEvent | null
   undockEvent: PartEvent | null
+  celebrateEvent: CelebrateEvent | null
   onDockConsumed: () => void
   onUndockConsumed: () => void
+  onCelebrateConsumed: () => void
 }
 
 export function RobotStage({
@@ -34,8 +38,10 @@ export function RobotStage({
   assembly,
   dockEvent,
   undockEvent,
+  celebrateEvent,
   onDockConsumed,
   onUndockConsumed,
+  onCelebrateConsumed,
 }: RobotStageProps) {
   const [supported] = useState(hasWebGL)
   const reducedMotion = useReducedMotion()
@@ -67,15 +73,19 @@ export function RobotStage({
 
   if (!supported) {
     return (
-      <div className="mx-auto w-full max-w-[420px]">
+      <div className="relative mx-auto w-full max-w-[420px]">
         <RobotSilhouette
           parts={parts}
           missionProgress={missionProgress}
           mode={mode}
           dockingPart={dockEvent?.partId ?? null}
+          celebrateAction={celebrateEvent?.action ?? null}
           rewards={rewards}
         />
         {dockEvent && <DockingAnimation partId={dockEvent.partId} onDone={onDockConsumed} />}
+        {celebrateEvent && (
+          <CelebrateBurst event={celebrateEvent} onDone={onCelebrateConsumed} />
+        )}
       </div>
     )
   }
@@ -89,11 +99,16 @@ export function RobotStage({
           interactive={anyDetached}
           reducedMotion={reducedMotion}
           assembly={assembly}
+          celebrate={celebrateEvent}
         />
 
         <TicketRack rewards={rewards} />
 
-        {dockEvent && (
+        {celebrateEvent && (
+          <CelebrateBurst event={celebrateEvent} onDone={onCelebrateConsumed} />
+        )}
+
+        {dockEvent && !celebrateEvent && (
           <div className="pointer-events-none absolute inset-x-0 top-4 flex justify-center">
             <span className="animate-dock-pulse rounded-full bg-amber-400/95 px-4 py-1.5 font-display text-sm font-black text-slate-900 shadow-lg">
               {PART_LABELS[dockEvent.partId]} 조립!
@@ -101,7 +116,7 @@ export function RobotStage({
           </div>
         )}
 
-        {undockEvent && !dockEvent && (
+        {undockEvent && !dockEvent && !celebrateEvent && (
           <div className="pointer-events-none absolute inset-x-0 top-4 flex justify-center">
             <span className="animate-dock-pulse rounded-full bg-slate-900/90 px-4 py-1.5 font-display text-sm font-black text-cyan-100 ring-1 ring-cyan-300/40">
               {PART_LABELS[undockEvent.partId]} 분리…

@@ -1,7 +1,8 @@
 import { useFrame } from '@react-three/fiber'
-import { useMemo, useRef, type ReactElement } from 'react'
+import { useEffect, useMemo, useRef, type ReactElement } from 'react'
 import { MathUtils, type Group } from 'three'
 import { PART_ANCHORS, type Assembly } from '../../hooks/useAssembly'
+import type { CelebrateEvent } from '../../types/celebrate'
 import { PART_ORDER, type PartId } from '../../types/game'
 import { buildSkin, type PartProps } from './materials'
 import { PartSlot } from './PartSlot'
@@ -33,12 +34,15 @@ const SEEDS: Record<PartId, number> = {
   booster: 4.5,
 }
 
+const CELEBRATE_MS = 2200
+
 interface RobotModelProps {
   parts: Record<PartId, 0 | 1>
   cooling: boolean
   interactive: boolean
   reducedMotion: boolean
   assembly: Assembly
+  celebrate: CelebrateEvent | null
 }
 
 export function RobotModel({
@@ -47,23 +51,53 @@ export function RobotModel({
   interactive,
   reducedMotion,
   assembly,
+  celebrate,
 }: RobotModelProps) {
   const root = useRef<Group>(null)
   const solid = useMemo(() => buildSkin(cooling, false), [cooling])
   const hologram = useMemo(() => buildSkin(cooling, true), [cooling])
   const settled = !assembly.anyDetached
+  const celebrateUntil = useRef(0)
+  const celebrateAction = useRef<CelebrateEvent['action'] | null>(null)
+  const celebrateStarted = useRef(0)
+
+  useEffect(() => {
+    if (!celebrate) return
+    celebrateAction.current = celebrate.action
+    celebrateStarted.current = performance.now()
+    celebrateUntil.current = celebrateStarted.current + CELEBRATE_MS
+  }, [celebrate])
 
   useFrame((state, delta) => {
     const g = root.current
     if (!g) return
     if (reducedMotion) {
-      g.position.y = 0
-      g.rotation.y = 0
+      g.position.set(0, 0, 0)
+      g.rotation.set(0, 0, 0)
+      g.scale.setScalar(1)
       return
     }
+
     const t = state.clock.elapsedTime
     const step = 1 - Math.pow(0.05, Math.min(delta, 0.1))
-    g.position.y = Math.sin(t * 1.1) * 0.03
+    const now = performance.now()
+    const celebrating = now < celebrateUntil.current && celebrateAction.current
+
+    if (celebrating) {
+      const u = Math.min(1, (now - celebrateStarted.current) / CELEBRATE_MS)
+      applyCelebratePose(g, celebrateAction.current!, u)
+      return
+    }
+
+    // Ease back to idle hover after a celebration.
+    g.position.x = MathUtils.lerp(g.position.x, 0, step)
+    g.position.z = MathUtils.lerp(g.position.z, 0, step)
+    g.rotation.x = MathUtils.lerp(g.rotation.x, 0, step)
+    g.rotation.z = MathUtils.lerp(g.rotation.z, 0, step)
+    g.scale.x = MathUtils.lerp(g.scale.x, 1, step)
+    g.scale.y = MathUtils.lerp(g.scale.y, 1, step)
+    g.scale.z = MathUtils.lerp(g.scale.z, 1, step)
+    g.position.y = MathUtils.lerp(g.position.y, Math.sin(t * 1.1) * 0.03, step)
     g.rotation.y = MathUtils.lerp(g.rotation.y, settled ? Math.sin(t * 0.32) * 0.2 : 0, step)
   })
 
@@ -94,4 +128,53 @@ export function RobotModel({
       })}
     </group>
   )
+}
+
+function applyCelebratePose(g: Group, action: CelebrateEvent['action'], u: number) {
+  const ease = Math.sin(u * Math.PI)
+  switch (action) {
+    case 'jump': {
+      const hops = Math.sin(u * Math.PI * 3)
+      g.position.set(0, Math.max(0, hops) * 0.85, 0)
+      g.rotation.set(0, u * Math.PI * 0.35, hops * 0.08)
+      const squash = 1 - Math.max(0, -hops) * 0.12
+      g.scale.set(1 / squash, squash, 1 / squash)
+      break
+    }
+    case 'spin': {
+      g.position.set(0, 0.12 + ease * 0.2, 0)
+      g.rotation.set(0, u * Math.PI * 4, Math.sin(u * Math.PI * 2) * 0.12)
+      g.scale.setScalar(1 + ease * 0.08)
+      break
+    }
+    case 'wave': {
+      g.position.set(Math.sin(u * Math.PI * 4) * 0.12, 0.08 * ease, 0)
+      g.rotation.set(0, Math.sin(u * Math.PI * 2) * 0.45, Math.sin(u * Math.PI * 4) * 0.25)
+      g.scale.setScalar(1)
+      break
+    }
+    case 'dance': {
+      g.position.set(Math.sin(u * Math.PI * 6) * 0.18, Math.abs(Math.sin(u * Math.PI * 6)) * 0.22, 0)
+      g.rotation.set(
+        Math.sin(u * Math.PI * 3) * 0.12,
+        Math.sin(u * Math.PI * 2) * 0.55,
+        Math.sin(u * Math.PI * 5) * 0.2,
+      )
+      g.scale.set(1 + Math.sin(u * Math.PI * 8) * 0.05, 1 - Math.sin(u * Math.PI * 8) * 0.04, 1)
+      break
+    }
+    case 'boost': {
+      const lift = Math.sin(u * Math.PI)
+      g.position.set(0, lift * 1.1, -lift * 0.25)
+      g.rotation.set(-lift * 0.35, u * Math.PI * 1.5, 0)
+      g.scale.set(1 - lift * 0.05, 1 + lift * 0.12, 1 - lift * 0.05)
+      break
+    }
+    case 'wiggle': {
+      g.position.set(Math.sin(u * Math.PI * 10) * 0.16, Math.abs(Math.sin(u * Math.PI * 8)) * 0.1, 0)
+      g.rotation.set(0, 0, Math.sin(u * Math.PI * 10) * 0.28)
+      g.scale.set(1 + Math.sin(u * Math.PI * 10) * 0.06, 1 - Math.sin(u * Math.PI * 10) * 0.05, 1)
+      break
+    }
+  }
 }

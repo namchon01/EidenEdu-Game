@@ -101,8 +101,10 @@ export default function App() {
               assembly={assembly}
               dockEvent={game.dockEvent}
               undockEvent={game.undockEvent}
+              celebrateEvent={game.celebrateEvent}
               onDockConsumed={game.clearDock}
               onUndockConsumed={game.clearUndock}
+              onCelebrateConsumed={game.clearCelebrate}
             />
           </Suspense>
         </div>

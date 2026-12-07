@@ -1,4 +1,5 @@
 import { MISSION_BY_PART } from '../data/missions'
+import type { CelebrateAction } from '../types/celebrate'
 import { PART_LABELS, PART_ORDER, type GameMode, type PartId, type RewardItem } from '../types/game'
 import { TicketRack } from './TicketRack'
 
@@ -7,6 +8,7 @@ interface RobotSilhouetteProps {
   missionProgress: Record<string, number>
   mode: GameMode
   dockingPart: PartId | null
+  celebrateAction?: CelebrateAction | null
   rewards?: RewardItem[]
 }
 
@@ -23,17 +25,30 @@ const PART_STYLE: Record<
   shield: { top: '36%', left: '2%', width: '22%', height: '22%', radius: '32%', z: 2 },
 }
 
+const CELEBRATE_CLASS: Record<CelebrateAction, string> = {
+  jump: 'animate-robot-jump',
+  spin: 'animate-robot-spin',
+  wave: 'animate-robot-wave',
+  dance: 'animate-robot-dance',
+  boost: 'animate-robot-boost',
+  wiggle: 'animate-robot-wiggle',
+}
+
 export function RobotSilhouette({
   parts,
   missionProgress,
   mode,
   dockingPart,
+  celebrateAction = null,
   rewards = [],
 }: RobotSilhouetteProps) {
   const cooling = mode === 'cooling'
+  const celebrateClass = celebrateAction ? CELEBRATE_CLASS[celebrateAction] : ''
 
   return (
-    <div className="relative mx-auto aspect-[3/4] w-full max-w-[280px] sm:max-w-[320px]">
+    <div
+      className={`relative mx-auto aspect-[3/4] w-full max-w-[280px] sm:max-w-[320px] ${celebrateClass}`}
+    >
       <TicketRack rewards={rewards} />
       {/* hangar glow */}
       <div
