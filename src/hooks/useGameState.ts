@@ -26,12 +26,14 @@ import {
 import type { GameState, PartEvent, PartId } from '../types/game'
 import { playCelebrate } from '../audio/celebrate'
 
+export type HeroStage = 'idle' | 'action' | 'ceremony'
+
 export function useGameState() {
   const [state, setState] = useState<GameState>(() => loadState())
   const [dockEvent, setDockEvent] = useState<PartEvent | null>(null)
   const [undockEvent, setUndockEvent] = useState<PartEvent | null>(null)
   const [celebrateEvent, setCelebrateEvent] = useState<CelebrateEvent | null>(null)
-  const [showHero, setShowHero] = useState(false)
+  const [heroStage, setHeroStage] = useState<HeroStage>('idle')
 
   // Actions read from this instead of a setState updater so that firing dock
   // events stays a plain side effect, and rapid taps never lose a stamp.
@@ -75,6 +77,13 @@ export function useGameState() {
         missionId,
         opts,
       )
+      if (completedRobot) {
+        commit(next)
+        setCelebrateEvent(null)
+        setDockEvent(null)
+        setHeroStage('action')
+        return
+      }
       if (missionComplete) {
         const action = pickCelebrateAction(Date.now())
         const label = CELEBRATE_LABELS[action]
@@ -89,7 +98,6 @@ export function useGameState() {
         commit(next)
       }
       if (docked) setDockEvent(docked)
-      if (completedRobot) setShowHero(true)
     },
     [commit, current],
   )
@@ -117,7 +125,7 @@ export function useGameState() {
       commit(next)
       if (docked && base.parts[partId] === 0) setDockEvent({ partId, key: Date.now() })
       if (!docked && base.parts[partId] === 1) setUndockEvent({ partId, key: Date.now() })
-      if (isComplete(next) && !next.heroCelebrated) setShowHero(true)
+      if (isComplete(next) && !next.heroCelebrated) setHeroStage('action')
     },
     [commit, current],
   )
@@ -133,9 +141,13 @@ export function useGameState() {
 
   const rename = useCallback((name: string) => update((s) => setRobotName(s, name)), [update])
 
+  const advanceHeroToCeremony = useCallback(() => {
+    setHeroStage((stage) => (stage === 'action' ? 'ceremony' : stage))
+  }, [])
+
   const finishHero = useCallback(() => {
     update(markHeroCelebrated)
-    setShowHero(false)
+    setHeroStage('idle')
   }, [update])
 
   const hardReset = useCallback(() => {
@@ -143,7 +155,7 @@ export function useGameState() {
     setDockEvent(null)
     setUndockEvent(null)
     setCelebrateEvent(null)
-    setShowHero(false)
+    setHeroStage('idle')
   }, [commit])
 
   const clearMissions = useCallback(() => {
@@ -151,7 +163,7 @@ export function useGameState() {
     setDockEvent(null)
     setUndockEvent(null)
     setCelebrateEvent(null)
-    setShowHero(false)
+    setHeroStage('idle')
   }, [update])
 
   const setDailyLimit = useCallback(
@@ -178,7 +190,7 @@ export function useGameState() {
     dockEvent,
     undockEvent,
     celebrateEvent,
-    showHero,
+    heroStage,
     stamp,
     unstamp,
     startCooling,
@@ -188,6 +200,7 @@ export function useGameState() {
     removeReward,
     createReward,
     rename,
+    advanceHeroToCeremony,
     finishHero,
     hardReset,
     clearMissions,
