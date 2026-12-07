@@ -19,7 +19,7 @@ interface CelebrateBurstProps {
 
 export function CelebrateBurst({ event, onDone }: CelebrateBurstProps) {
   useEffect(() => {
-    const id = window.setTimeout(onDone, 2300)
+    const id = window.setTimeout(onDone, 2000)
     return () => window.clearTimeout(id)
   }, [event.key, onDone])
 

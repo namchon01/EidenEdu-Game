@@ -48,6 +48,8 @@ export function RobotStage({
   const cooling = mode === 'cooling'
   const dockedKey = useRef<number | null>(null)
   const undockedKey = useRef<number | null>(null)
+  /** Show celebrate only after the new part has mostly docked, so the robot stays visible. */
+  const [liveCelebrate, setLiveCelebrate] = useState<CelebrateEvent | null>(null)
 
   const { flyIn, flyOut, anyDetached } = assembly
 
@@ -71,6 +73,17 @@ export function RobotStage({
     return () => window.clearTimeout(done)
   }, [undockEvent, supported, flyOut, onUndockConsumed])
 
+  useEffect(() => {
+    if (!celebrateEvent) {
+      setLiveCelebrate(null)
+      return
+    }
+    // Wait for fly-in to seat the solid part before dancing, otherwise the hangar looks empty.
+    const delay = dockEvent ? 380 : 0
+    const id = window.setTimeout(() => setLiveCelebrate(celebrateEvent), delay)
+    return () => window.clearTimeout(id)
+  }, [celebrateEvent, dockEvent])
+
   if (!supported) {
     return (
       <div className="relative mx-auto w-full max-w-[420px]">
@@ -79,12 +92,12 @@ export function RobotStage({
           missionProgress={missionProgress}
           mode={mode}
           dockingPart={dockEvent?.partId ?? null}
-          celebrateAction={celebrateEvent?.action ?? null}
+          celebrateAction={liveCelebrate?.action ?? null}
           rewards={rewards}
         />
         {dockEvent && <DockingAnimation partId={dockEvent.partId} onDone={onDockConsumed} />}
-        {celebrateEvent && (
-          <CelebrateBurst event={celebrateEvent} onDone={onCelebrateConsumed} />
+        {liveCelebrate && (
+          <CelebrateBurst event={liveCelebrate} onDone={onCelebrateConsumed} />
         )}
       </div>
     )
@@ -96,19 +109,19 @@ export function RobotStage({
         <RobotCanvas
           parts={parts}
           cooling={cooling}
-          interactive={anyDetached}
+          interactive={anyDetached && !liveCelebrate}
           reducedMotion={reducedMotion}
           assembly={assembly}
-          celebrate={celebrateEvent}
+          celebrate={liveCelebrate}
         />
 
         <TicketRack rewards={rewards} />
 
-        {celebrateEvent && (
-          <CelebrateBurst event={celebrateEvent} onDone={onCelebrateConsumed} />
+        {liveCelebrate && (
+          <CelebrateBurst event={liveCelebrate} onDone={onCelebrateConsumed} />
         )}
 
-        {dockEvent && !celebrateEvent && (
+        {dockEvent && !liveCelebrate && (
           <div className="pointer-events-none absolute inset-x-0 top-4 flex justify-center">
             <span className="animate-dock-pulse rounded-full bg-amber-400/95 px-4 py-1.5 font-display text-sm font-black text-slate-900 shadow-lg">
               {PART_LABELS[dockEvent.partId]} 조립!
@@ -116,7 +129,7 @@ export function RobotStage({
           </div>
         )}
 
-        {undockEvent && !dockEvent && !celebrateEvent && (
+        {undockEvent && !dockEvent && !liveCelebrate && (
           <div className="pointer-events-none absolute inset-x-0 top-4 flex justify-center">
             <span className="animate-dock-pulse rounded-full bg-slate-900/90 px-4 py-1.5 font-display text-sm font-black text-cyan-100 ring-1 ring-cyan-300/40">
               {PART_LABELS[undockEvent.partId]} 분리…

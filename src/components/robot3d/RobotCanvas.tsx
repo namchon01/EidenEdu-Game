@@ -116,6 +116,7 @@ export function RobotCanvas({
 
       <OrbitControls
         makeDefault
+        enabled={!celebrate}
         enablePan={false}
         enableDamping
         dampingFactor={0.08}
