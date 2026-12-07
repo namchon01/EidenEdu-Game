@@ -3,6 +3,7 @@ import { Canvas } from '@react-three/fiber'
 import { Suspense } from 'react'
 import { DoubleSide } from 'three'
 import type { Assembly } from '../../hooks/useAssembly'
+import type { CelebrateEvent } from '../../types/celebrate'
 import type { PartId } from '../../types/game'
 import { RobotModel } from './RobotModel'
 
@@ -14,6 +15,7 @@ interface RobotCanvasProps {
   interactive: boolean
   reducedMotion: boolean
   assembly: Assembly
+  celebrate: CelebrateEvent | null
 }
 
 export function RobotCanvas({
@@ -22,6 +24,7 @@ export function RobotCanvas({
   interactive,
   reducedMotion,
   assembly,
+  celebrate,
 }: RobotCanvasProps) {
   const rim = cooling ? '#38bdf8' : '#fbbf24'
   const floor = cooling ? '#0e7490' : '#0f766e'
@@ -80,6 +83,7 @@ export function RobotCanvas({
             interactive={interactive}
             reducedMotion={reducedMotion}
             assembly={assembly}
+            celebrate={celebrate}
           />
 
           {/* hangar pad */}

@@ -7,6 +7,12 @@ export type SfxName =
   | 'complete'
   | 'fanfare'
   | 'tap'
+  | 'boing'
+  | 'whoosh'
+  | 'cheer'
+  | 'yay'
+  | 'sparkle'
+  | 'wiggle'
 
 let ctx: AudioContext | null = null
 let master: GainNode | null = null
@@ -333,6 +339,125 @@ const RECIPES: Record<SfxName, (c: AudioContext, out: AudioNode) => void> = {
 
   tap: (c, out) => {
     tone(c, out, { type: 'sine', from: 620, to: 880, start: 0, duration: 0.09, peak: 0.14 })
+  },
+
+  // Springy jump for kids — two rubbery hits then a soft landing thud.
+  boing: (c, out) => {
+    tone(c, out, {
+      type: 'sine',
+      from: 180,
+      to: 520,
+      start: 0,
+      duration: 0.18,
+      peak: 0.28,
+      attack: 0.01,
+    })
+    tone(c, out, {
+      type: 'triangle',
+      from: 320,
+      to: 140,
+      start: 0.16,
+      duration: 0.22,
+      peak: 0.2,
+    })
+    burst(c, out, {
+      start: 0.34,
+      duration: 0.12,
+      peak: 0.12,
+      filter: { type: 'lowpass', frequency: 500 },
+    })
+  },
+
+  whoosh: (c, out) => {
+    burst(c, out, {
+      start: 0,
+      duration: 0.45,
+      peak: 0.22,
+      filter: { type: 'bandpass', frequency: 900, q: 0.8 },
+      sweepTo: 4200,
+    })
+    tone(c, out, {
+      type: 'sawtooth',
+      from: 220,
+      to: 880,
+      start: 0.04,
+      duration: 0.4,
+      peak: 0.08,
+      filter: { type: 'lowpass', frequency: 1800 },
+    })
+  },
+
+  cheer: (c, out) => {
+    const notes = [523.25, 659.25, 783.99, 987.77, 1174.66]
+    notes.forEach((freq, i) => {
+      tone(c, out, {
+        type: 'triangle',
+        from: freq,
+        start: i * 0.07,
+        duration: 0.28,
+        peak: 0.18,
+        attack: 0.01,
+      })
+    })
+    burst(c, out, {
+      start: 0.35,
+      duration: 0.35,
+      peak: 0.08,
+      filter: { type: 'highpass', frequency: 2800 },
+      sweepTo: 6000,
+    })
+  },
+
+  yay: (c, out) => {
+    const melody = [392, 523.25, 659.25, 783.99]
+    melody.forEach((freq, i) => {
+      tone(c, out, {
+        type: 'square',
+        from: freq,
+        start: i * 0.12,
+        duration: 0.2,
+        peak: 0.12,
+        filter: { type: 'lowpass', frequency: 2400 },
+      })
+      tone(c, out, {
+        type: 'sine',
+        from: freq * 2,
+        start: i * 0.12,
+        duration: 0.18,
+        peak: 0.06,
+      })
+    })
+  },
+
+  sparkle: (c, out) => {
+    ;[1760, 2093, 2349, 2637].forEach((freq, i) => {
+      tone(c, out, {
+        type: 'sine',
+        from: freq,
+        start: i * 0.06,
+        duration: 0.16,
+        peak: 0.1,
+        attack: 0.004,
+      })
+    })
+  },
+
+  wiggle: (c, out) => {
+    for (let i = 0; i < 5; i += 1) {
+      tone(c, out, {
+        type: 'triangle',
+        from: i % 2 === 0 ? 360 : 480,
+        start: i * 0.09,
+        duration: 0.1,
+        peak: 0.14,
+      })
+    }
+    burst(c, out, {
+      start: 0.42,
+      duration: 0.18,
+      peak: 0.1,
+      filter: { type: 'bandpass', frequency: 1600, q: 2 },
+    })
   },
 }
 

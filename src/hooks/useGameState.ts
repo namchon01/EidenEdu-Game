@@ -18,12 +18,19 @@ import {
   stampMission,
   unstampMission,
 } from '../storage/gameStore'
+import {
+  CELEBRATE_LABELS,
+  pickCelebrateAction,
+  type CelebrateEvent,
+} from '../types/celebrate'
 import type { GameState, PartEvent, PartId } from '../types/game'
+import { playCelebrate } from '../audio/celebrate'
 
 export function useGameState() {
   const [state, setState] = useState<GameState>(() => loadState())
   const [dockEvent, setDockEvent] = useState<PartEvent | null>(null)
   const [undockEvent, setUndockEvent] = useState<PartEvent | null>(null)
+  const [celebrateEvent, setCelebrateEvent] = useState<CelebrateEvent | null>(null)
   const [showHero, setShowHero] = useState(false)
 
   // Actions read from this instead of a setState updater so that firing dock
@@ -63,8 +70,24 @@ export function useGameState() {
 
   const stamp = useCallback(
     (missionId: string, opts?: { force?: boolean }) => {
-      const { state: next, docked, completedRobot } = stampMission(current(), missionId, opts)
-      commit(next)
+      const { state: next, docked, completedRobot, missionComplete } = stampMission(
+        current(),
+        missionId,
+        opts,
+      )
+      if (missionComplete) {
+        const action = pickCelebrateAction(Date.now())
+        const label = CELEBRATE_LABELS[action]
+        commit({
+          ...next,
+          engineerMessage: `${next.engineerMessage} ${label}`,
+        })
+        setCelebrateEvent({ action, key: Date.now(), label })
+        playCelebrate(action)
+        navigator.vibrate?.([40, 40, 60, 40, 120])
+      } else {
+        commit(next)
+      }
       if (docked) setDockEvent(docked)
       if (completedRobot) setShowHero(true)
     },
@@ -119,6 +142,7 @@ export function useGameState() {
     commit(resetGame())
     setDockEvent(null)
     setUndockEvent(null)
+    setCelebrateEvent(null)
     setShowHero(false)
   }, [commit])
 
@@ -126,6 +150,7 @@ export function useGameState() {
     update(resetMissions)
     setDockEvent(null)
     setUndockEvent(null)
+    setCelebrateEvent(null)
     setShowHero(false)
   }, [update])
 
@@ -146,11 +171,13 @@ export function useGameState() {
 
   const clearDock = useCallback(() => setDockEvent(null), [])
   const clearUndock = useCallback(() => setUndockEvent(null), [])
+  const clearCelebrate = useCallback(() => setCelebrateEvent(null), [])
 
   return {
     state,
     dockEvent,
     undockEvent,
+    celebrateEvent,
     showHero,
     stamp,
     unstamp,
@@ -169,5 +196,6 @@ export function useGameState() {
     setSound,
     clearDock,
     clearUndock,
+    clearCelebrate,
   }
 }

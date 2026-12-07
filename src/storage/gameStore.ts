@@ -176,6 +176,8 @@ export interface StampResult {
   state: GameState
   docked: PartEvent | null
   completedRobot: boolean
+  /** True when this stamp finished the mission goal (part docks + celebrate). */
+  missionComplete: boolean
 }
 
 export function stampMission(
@@ -184,11 +186,13 @@ export function stampMission(
   opts?: { force?: boolean },
 ): StampResult {
   const mission = MISSIONS.find((m) => m.id === missionId)
-  if (!mission) return { state, docked: null, completedRobot: false }
+  if (!mission) {
+    return { state, docked: null, completedRobot: false, missionComplete: false }
+  }
 
   const current = stampsOf(state, missionId)
   if (current >= mission.goalTotal) {
-    return { state, docked: null, completedRobot: false }
+    return { state, docked: null, completedRobot: false, missionComplete: false }
   }
 
   if (!opts?.force && isMissionLocked(state, mission)) {
@@ -196,6 +200,7 @@ export function stampMission(
       state: { ...state, engineerMessage: '냉각 중! 회복 미션(떼 안 쓰기)으로 고치자!' },
       docked: null,
       completedRobot: false,
+      missionComplete: false,
     }
   }
 
@@ -242,7 +247,13 @@ export function stampMission(
     }
   }
 
-  return { state: next, docked, completedRobot: completedRobot && !state.heroCelebrated }
+  const missionComplete = stamps >= mission.goalTotal
+  return {
+    state: next,
+    docked,
+    completedRobot: completedRobot && !state.heroCelebrated,
+    missionComplete,
+  }
 }
 
 export interface UnstampResult {
