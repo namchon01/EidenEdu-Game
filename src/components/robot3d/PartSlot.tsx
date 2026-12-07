@@ -123,7 +123,10 @@ export function PartSlot({
     const g = group.current
     if (!g) return
     const dt = Math.min(delta, 0.1)
-    const settle = 1 - Math.pow(phase === 'dragging' ? 1e-6 : 0.0018, dt)
+    // Snap home faster after mission fly-in so the solid part doesn't linger off-frame.
+    const far = offset.lengthSq() > 0.35
+    const base = phase === 'dragging' ? 1e-6 : far ? 1e-4 : 0.0018
+    const settle = 1 - Math.pow(base, dt)
 
     const floating = phase === 'detached' && !reducedMotion
     const bob = floating ? Math.sin(state.clock.elapsedTime * 1.7 + seed) * 0.04 : 0
