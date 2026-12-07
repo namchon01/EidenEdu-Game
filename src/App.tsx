@@ -19,6 +19,9 @@ import { totalStamps } from './storage/gameStore'
 const RobotStage = lazy(() =>
   import('./components/robot3d/RobotStage').then((m) => ({ default: m.RobotStage })),
 )
+const HeroActionShow = lazy(() =>
+  import('./components/robot3d/HeroActionShow').then((m) => ({ default: m.HeroActionShow })),
+)
 
 export default function App() {
   const game = useGameState()
@@ -27,6 +30,14 @@ export default function App() {
   const [shopOpen, setShopOpen] = useState(false)
 
   const { missionProgress, parts } = game.state
+  const stamps = totalStamps(game.state)
+
+  // Warm the full-screen show chunk right before the final stamp so it launches with 0ms delay.
+  useEffect(() => {
+    if (stamps >= 18) {
+      void import('./components/robot3d/HeroActionShow')
+    }
+  }, [stamps])
 
   const handleStamp = (id: string) => {
     // Unlock in the same tap stack so iOS allows the first SFX.
@@ -41,6 +52,13 @@ export default function App() {
     const hangar = document.getElementById('robot-hangar')
     hangar?.scrollIntoView({ behavior: 'smooth', block: 'center' })
   }, [game.celebrateEvent])
+
+  // Bring the hangar to the top behind the full-screen show so returning from HeroCeremony lands on the completed robot.
+  useEffect(() => {
+    if (game.heroStage === 'action') {
+      window.scrollTo({ top: 0 })
+    }
+  }, [game.heroStage])
 
   const handleUnstamp = (id: string) => {
     void unlockAudio()
@@ -77,7 +95,7 @@ export default function App() {
         energy={game.state.energy}
         mode={game.state.mode}
         robotName={game.state.robotName}
-        stamps={totalStamps(game.state)}
+        stamps={stamps}
         trailing={
           <AssemblyToggle
             anyDetached={assembly.anyDetached}
@@ -109,6 +127,7 @@ export default function App() {
               dockEvent={game.dockEvent}
               undockEvent={game.undockEvent}
               celebrateEvent={game.celebrateEvent}
+              paused={game.heroStage === 'action'}
               onDockConsumed={game.clearDock}
               onUndockConsumed={game.clearUndock}
               onCelebrateConsumed={game.clearCelebrate}
@@ -167,10 +186,34 @@ export default function App() {
         />
       )}
 
-      {game.showHero && (
+      {game.heroStage === 'action' && (
+        <Suspense
+          fallback={
+            <div className="fixed inset-0 z-[60] flex h-dvh w-full flex-col items-center bg-hero-stage px-5 pt-5 text-center text-amber-50">
+              <span className="rounded-full bg-white/12 px-4 py-1 font-display text-xs font-bold tracking-[0.22em] text-amber-200 ring-1 ring-amber-300/35">
+                MISSION COMPLETE · 7/7
+              </span>
+              <p className="mt-2 font-display text-3xl font-black">{game.state.robotName} 완성!</p>
+            </div>
+          }
+        >
+          <HeroActionShow
+            robotName={game.state.robotName}
+            parts={parts}
+            missionProgress={missionProgress}
+            mode={game.state.mode}
+            onComplete={game.advanceHeroToCeremony}
+          />
+        </Suspense>
+      )}
+
+      {game.heroStage === 'ceremony' && (
         <HeroCeremony
           robotName={game.state.robotName}
-          onDone={game.finishHero}
+          onDone={() => {
+            game.finishHero()
+            window.scrollTo({ top: 0, behavior: 'smooth' })
+          }}
           onOpenShop={() => {
             game.finishHero()
             setShopOpen(true)

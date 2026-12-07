@@ -25,6 +25,8 @@ interface RobotStageProps {
   dockEvent: PartEvent | null
   undockEvent: PartEvent | null
   celebrateEvent: CelebrateEvent | null
+  /** Yield the WebGL context while the full-screen Hero Action Show owns the GPU. */
+  paused?: boolean
   onDockConsumed: () => void
   onUndockConsumed: () => void
   onCelebrateConsumed: () => void
@@ -39,6 +41,7 @@ export function RobotStage({
   dockEvent,
   undockEvent,
   celebrateEvent,
+  paused = false,
   onDockConsumed,
   onUndockConsumed,
   onCelebrateConsumed,
@@ -107,16 +110,18 @@ export function RobotStage({
           </div>
         </div>
 
-        <div className="absolute inset-0 z-10">
-          <RobotCanvas
-            parts={parts}
-            cooling={cooling}
-            interactive={anyDetached && !celebrateEvent}
-            reducedMotion={reducedMotion}
-            assembly={assembly}
-            celebrate={celebrateEvent}
-          />
-        </div>
+        {!paused && (
+          <div className="absolute inset-0 z-10">
+            <RobotCanvas
+              parts={parts}
+              cooling={cooling}
+              interactive={anyDetached && !celebrateEvent}
+              reducedMotion={reducedMotion}
+              assembly={assembly}
+              celebrate={celebrateEvent}
+            />
+          </div>
+        )}
 
         <div className="relative z-20">
           <TicketRack rewards={rewards} />
