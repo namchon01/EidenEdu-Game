@@ -97,8 +97,8 @@ export function useGameState() {
         })
         setCelebrateEvent({ action, key: Date.now(), label })
         // In 3D mode, let the part lock-in sequence (servo -> clank -> lock -> powerUp)
-        // land first so the celebration SFX follows cleanly instead of clashing.
-        playCelebrate(action, docked && hasWebGL() ? 480 : 0)
+        // land first so the celebration SFX and Korean voice follow cleanly instead of clashing.
+        playCelebrate(action, docked && hasWebGL() ? 480 : 0, `${next.engineerMessage} ${label}`)
         navigator.vibrate?.([40, 40, 60, 40, 120])
       } else {
         commit(next)

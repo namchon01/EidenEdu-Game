@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { playSfx, unlockAudio } from '../audio/soundEngine'
+import { speakKorean, stopSpeech } from '../audio/voice'
 
 interface HeroCeremonyProps {
   robotName: string
@@ -16,12 +17,16 @@ export function HeroCeremony({ robotName, onDone, onOpenShop }: HeroCeremonyProp
     const timers = [
       window.setTimeout(() => setPhase(1), 600),
       window.setTimeout(() => playSfx('fanfare'), 560),
-      window.setTimeout(() => setPhase(2), 1600),
+      window.setTimeout(() => {
+        setPhase(2)
+        speakKorean(`${robotName} 출동! 7부품 조립 완료! 정말 잘했어요!`)
+      }, 1600),
     ]
     return () => {
+      stopSpeech()
       for (const t of timers) clearTimeout(t)
     }
-  }, [])
+  }, [robotName])
 
   return (
     <div className="fixed inset-0 z-[60] flex flex-col items-center justify-center bg-slate-950/95 p-6 text-center">

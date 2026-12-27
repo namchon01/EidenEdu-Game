@@ -3,7 +3,7 @@ import type { Skin, PartProps } from '../materials'
 import { Joint, Seam, Wheel } from './pieces'
 import { MirroredPair } from './MirroredPair'
 
-function Leg({ skin, side }: { skin: Skin; side: 1 | -1 }) {
+export function Leg({ skin, side }: { skin: Skin; side: 1 | -1 }) {
   return (
     <group>
       <Joint skin={skin} position={[0, 0.02, 0]} radius={0.17} />

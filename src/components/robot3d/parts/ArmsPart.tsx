@@ -3,7 +3,7 @@ import type { Skin, PartProps } from '../materials'
 import { Joint, Seam, Wheel } from './pieces'
 import { MirroredPair } from './MirroredPair'
 
-function Arm({ skin, side }: { skin: Skin; side: 1 | -1 }) {
+export function Arm({ skin, side }: { skin: Skin; side: 1 | -1 }) {
   return (
     <group>
       <RoundedBox args={[0.42, 0.38, 0.46]} radius={0.11} smoothness={5} castShadow receiveShadow>

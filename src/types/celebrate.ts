@@ -29,5 +29,5 @@ export function pickCelebrateAction(seed = Date.now()): CelebrateAction {
   return CELEBRATE_ACTIONS[seed % CELEBRATE_ACTIONS.length]!
 }
 
-/** Keep badge/SFX and 3D pose in sync; long enough to notice after looking up from stamps. */
-export const CELEBRATE_MS = 3200
+/** Keep badge/SFX/voice and 3D pose in sync; long enough to notice after looking up from stamps. */
+export const CELEBRATE_MS = 3600

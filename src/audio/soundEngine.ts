@@ -1,3 +1,5 @@
+import { setVoiceMuted, unlockVoice } from './voice'
+
 export type SfxName =
   | 'clank'
   | 'servo'
@@ -221,6 +223,7 @@ function resumeContext(c: AudioContext): Promise<boolean> {
 export async function unlockAudio(): Promise<boolean> {
   preferPlaybackAudioSession()
   primeHtmlAudioSession()
+  unlockVoice()
   const c = getContext()
   if (!c) return false
   if (c.state === 'running') {
@@ -237,6 +240,7 @@ export function isAudioUnlocked() {
 
 export function setMuted(next: boolean) {
   muted = next
+  setVoiceMuted(next)
   if (master && ctx && ctx.state !== 'closed') {
     master.gain.setTargetAtTime(next ? 0 : 0.85, ctx.currentTime, 0.02)
   }

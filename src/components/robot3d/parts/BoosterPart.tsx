@@ -28,7 +28,7 @@ const WING_MID = {
  * A swept blade of three tapering plates. It is angled steeply upward so the
  * tips clear the shoulder pods and stay visible from the front-on camera.
  */
-function Wing({ skin, side }: { skin: Skin; side: 1 | -1 }) {
+export function Wing({ skin, side }: { skin: Skin; side: 1 | -1 }) {
   const outer = skin.ghost ? skin.primary : WING_OUTER
   const mid = skin.ghost ? skin.secondary : WING_MID
   return (
@@ -68,8 +68,7 @@ function Wing({ skin, side }: { skin: Skin; side: 1 | -1 }) {
   )
 }
 
-/** Record wings: a back mount with two swept wings and boosters. */
-export function BoosterPart({ skin, spread }: PartProps) {
+export function BoosterMount({ skin }: { skin: Skin }) {
   return (
     <group>
       <RoundedBox args={[0.46, 0.4, 0.16]} radius={0.06} smoothness={4} castShadow>
@@ -78,6 +77,15 @@ export function BoosterPart({ skin, spread }: PartProps) {
       <RoundedBox args={[0.2, 0.26, 0.06]} radius={0.03} smoothness={3} position={[0, 0.02, 0.1]}>
         <meshStandardMaterial {...skin.glow} />
       </RoundedBox>
+    </group>
+  )
+}
+
+/** Record wings: a back mount with two swept wings and boosters. */
+export function BoosterPart({ skin, spread }: PartProps) {
+  return (
+    <group>
+      <BoosterMount skin={skin} />
 
       <MirroredPair spread={spread} base={0.3} extra={0.55} lift={0.14}>
         {(side) => <Wing skin={skin} side={side} />}

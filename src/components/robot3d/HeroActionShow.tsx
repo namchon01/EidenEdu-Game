@@ -4,35 +4,73 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { DoubleSide, type Group, type Mesh, type PerspectiveCamera } from 'three'
 import { playHeroActionShow } from '../../audio/celebrate'
 import { unlockAudio } from '../../audio/soundEngine'
+import { speakKorean, stopSpeech } from '../../audio/voice'
 import { PART_ANCHORS } from '../../hooks/useAssembly'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
 import type { GameMode, PartId } from '../../types/game'
 import { hasWebGL } from '../../utils/webgl'
 import { RobotSilhouette } from '../RobotSilhouette'
 import { buildSkin } from './materials'
-import { ArmsPart } from './parts/ArmsPart'
+import { Arm } from './parts/ArmsPart'
 import { BodyPart } from './parts/BodyPart'
-import { BoosterPart } from './parts/BoosterPart'
-import { FeetPart } from './parts/FeetPart'
+import { BoosterMount, Wing } from './parts/BoosterPart'
+import { Foot } from './parts/FeetPart'
 import { HeadPart } from './parts/HeadPart'
-import { LegsPart } from './parts/LegsPart'
+import { Leg } from './parts/LegsPart'
 import { ShieldPart } from './parts/ShieldPart'
 
-export const HERO_ACTION_DURATION_MS = 5000
+export const HERO_ACTION_DURATION_MS = 13000
 
 const FLOOR_Y = -1.98
+const FOOT_OFFSET_Y = PART_ANCHORS.feet[1] - PART_ANCHORS.legs[1]
 
-interface StageCue {
+interface HeroStageCue {
+  id: 'jump' | 'spin' | 'dance' | 'boost'
+  startMs: number
   untilMs: number
+  shortLabel: string
   badge: string
   subtitle: string
+  voice: string
 }
 
-const STAGE_CUES: StageCue[] = [
-  { untilMs: 1300, badge: '⚡ 파워 업! 폴짝 점프!', subtitle: '완성된 로봇이 힘차게 뛰어올라요!' },
-  { untilMs: 2500, badge: '🌀 빙글빙글 히어로 스핀!', subtitle: '멋진 갑옷과 날개를 뽐내요!' },
-  { untilMs: 3800, badge: '🎉 신나는 승리 댄스!', subtitle: '팔을 흔들며 축하 춤을 춰요!' },
-  { untilMs: 5000, badge: '🚀 로켓 부스터 출동!', subtitle: '곧 히어로 출동식이 시작돼요!' },
+const HERO_STAGE_CUES: HeroStageCue[] = [
+  {
+    id: 'jump',
+    startMs: 0,
+    untilMs: 3000,
+    shortLabel: '점프',
+    badge: '⚡ 파워 업! 폴짝 점프!',
+    subtitle: '완성된 로봇이 힘차게 뛰어올라요!',
+    voice: '파워 업! 폴짝 점프! 완성된 로봇이 힘차게 뛰어올라요!',
+  },
+  {
+    id: 'spin',
+    startMs: 3000,
+    untilMs: 6000,
+    shortLabel: '스핀',
+    badge: '🌀 빙글빙글 히어로 스핀!',
+    subtitle: '멋진 갑옷과 날개를 뽐내요!',
+    voice: '빙글빙글 히어로 스핀! 멋진 갑옷과 날개를 뽐내요!',
+  },
+  {
+    id: 'dance',
+    startMs: 6000,
+    untilMs: 9600,
+    shortLabel: '댄스',
+    badge: '🎉 신나는 승리 댄스!',
+    subtitle: '팔다리를 흔들며 신나게 춤을 춰요!',
+    voice: '신나는 승리 댄스! 팔다리를 흔들며 신나게 춤을 춰요!',
+  },
+  {
+    id: 'boost',
+    startMs: 9600,
+    untilMs: HERO_ACTION_DURATION_MS,
+    shortLabel: '출동',
+    badge: '🚀 로켓 부스터 출동!',
+    subtitle: '부스터 점화! 히어로 출동식이 시작돼요!',
+    voice: '로켓 부스터 출동! 부스터 점화! 출동 준비 완료!',
+  },
 ]
 
 const CONFETTI = [
@@ -50,6 +88,22 @@ const CONFETTI = [
   { emoji: '✨', x: 28, delay: 2.1 },
 ]
 
+/** Translucent inner+outer cone flame mounted beneath foot and backpack thrusters. */
+function FlamePlume({ outerColor, innerColor }: { outerColor: string; innerColor: string }) {
+  return (
+    <group>
+      <mesh position={[0, -0.34, 0]} rotation={[Math.PI, 0, 0]}>
+        <coneGeometry args={[0.16, 0.72, 16]} />
+        <meshBasicMaterial color={outerColor} transparent opacity={0.86} />
+      </mesh>
+      <mesh position={[0, -0.24, 0]} rotation={[Math.PI, 0, 0]}>
+        <coneGeometry args={[0.09, 0.46, 14]} />
+        <meshBasicMaterial color={innerColor} transparent opacity={0.95} />
+      </mesh>
+    </group>
+  )
+}
+
 /** Frames the whole 7-part robot cleanly across any phone portrait or tablet aspect ratio. */
 function ResponsiveHeroCamera() {
   const store = useStore()
@@ -63,13 +117,13 @@ function ResponsiveHeroCamera() {
     cam.fov = vFovDeg
     const tanHalfV = Math.tan(((vFovDeg * Math.PI) / 180) / 2)
     // Reserve space above/below for the full-screen HUD while keeping wide arms + shield inside frame.
-    const neededHeight = aspect < 0.65 ? 6.1 : 5.4
-    const neededWidth = 3.55
+    const neededHeight = aspect < 0.65 ? 6.4 : 5.6
+    const neededWidth = 3.75
     const distForH = neededHeight / (2 * tanHalfV)
     const distForW = neededWidth / (2 * tanHalfV * Math.max(aspect, 0.36))
     const dist = Math.max(distForH, distForW)
-    cam.position.set(0, 0.05, dist)
-    cam.lookAt(0, -0.05, 0)
+    cam.position.set(0, 0.1, dist)
+    cam.lookAt(0, -0.02, 0)
     cam.updateProjectionMatrix()
   }, [store, width, height])
 
@@ -86,9 +140,18 @@ function HeroRobotChoreography({ cooling, reducedMotion, onFirstFrame }: Choreog
   const skin = useMemo(() => buildSkin(cooling, false), [cooling])
   const rootRef = useRef<Group>(null)
   const headRef = useRef<Group>(null)
-  const armsRef = useRef<Group>(null)
+  const bodyRef = useRef<Group>(null)
+  const leftArmRef = useRef<Group>(null)
+  const rightArmRef = useRef<Group>(null)
+  const leftLegRef = useRef<Group>(null)
+  const rightLegRef = useRef<Group>(null)
   const boosterRef = useRef<Group>(null)
+  const leftWingRef = useRef<Group>(null)
+  const rightWingRef = useRef<Group>(null)
   const shieldRef = useRef<Group>(null)
+  const leftFootFlameRef = useRef<Group>(null)
+  const rightFootFlameRef = useRef<Group>(null)
+  const packFlameRef = useRef<Group>(null)
   const ringRef = useRef<Mesh>(null)
   const pulseRingRef = useRef<Mesh>(null)
   const startedAt = useRef<number | null>(null)
@@ -118,88 +181,250 @@ function HeroRobotChoreography({ cooling, reducedMotion, onFirstFrame }: Choreog
     }
 
     const head = headRef.current
-    const arms = armsRef.current
+    const body = bodyRef.current
+    const leftArm = leftArmRef.current
+    const rightArm = rightArmRef.current
+    const leftLeg = leftLegRef.current
+    const rightLeg = rightLegRef.current
     const booster = boosterRef.current
+    const leftWing = leftWingRef.current
+    const rightWing = rightWingRef.current
     const shield = shieldRef.current
     const ring = ringRef.current
     const pulseRing = pulseRingRef.current
 
+    // Reset per-frame articulated transforms before applying the active stage pose.
     if (head) head.rotation.set(0, 0, 0)
-    if (arms) arms.rotation.set(0, 0, 0)
+    if (body) body.rotation.set(0, 0, 0)
+    if (leftArm) leftArm.rotation.set(0, 0, 0)
+    if (rightArm) rightArm.rotation.set(0, 0, 0)
+    if (leftLeg) leftLeg.rotation.set(0, 0, 0)
+    if (rightLeg) rightLeg.rotation.set(0, 0, 0)
     if (booster) booster.scale.setScalar(1)
+    if (leftWing) leftWing.rotation.set(0, 0, 0)
+    if (rightWing) rightWing.rotation.set(0, 0, 0)
     if (shield) {
       shield.position.set(...PART_ANCHORS.shield)
       shield.rotation.set(0, 0, 0)
     }
 
-    if (t < 1.3) {
-      // Stage 1 (0–1.3s): Power-up double jump with squash & stretch + happy arms up.
-      const u = t / 1.3
-      const hop = Math.abs(Math.sin(u * Math.PI * 2))
-      g.position.set(0, hop * 0.65, 0)
-      g.rotation.set(-hop * 0.08, Math.sin(u * Math.PI * 2) * 0.2, Math.sin(u * Math.PI * 4) * 0.06)
-      const squash = 1 - (1 - hop) * 0.09
-      g.scale.set(1 / Math.sqrt(squash), squash, 1 / Math.sqrt(squash))
-      if (arms) arms.rotation.set(-hop * 0.95, 0, 0)
-      if (head) head.rotation.set(-hop * 0.18, 0, Math.sin(u * Math.PI * 4) * 0.1)
-    } else if (t < 2.5) {
-      // Stage 2 (1.3–2.5s): Full 360° heroic spin showing armor, shield, and wings.
-      const u = (t - 1.3) / 1.2
+    let flameLevel = 0
+    let ringSpeed = 1.8
+
+    if (t < 3.0) {
+      // Stage 1 (0–3.0s): Power-up crouch -> 3 joyful springy jumps with arms cheering high.
+      const u = t / 3.0
+      if (u < 0.12) {
+        const charge = Math.sin((u / 0.12) * Math.PI)
+        g.position.set(0, -charge * 0.16, 0)
+        g.rotation.set(charge * 0.12, 0, 0)
+        g.scale.set(1 + charge * 0.08, 1 - charge * 0.1, 1 + charge * 0.08)
+        if (leftArm) leftArm.rotation.set(charge * 0.45, 0, -charge * 0.25)
+        if (rightArm) rightArm.rotation.set(charge * 0.45, 0, charge * 0.25)
+      } else {
+        const ju = (u - 0.12) / 0.88
+        const hop = Math.abs(Math.sin(ju * Math.PI * 3))
+        const sway = Math.sin(ju * Math.PI * 3)
+        g.position.set(0, hop * 0.7, 0)
+        g.rotation.set(-hop * 0.09, sway * 0.22, Math.sin(ju * Math.PI * 6) * 0.07)
+        const squash = 1 - (1 - hop) * 0.1
+        g.scale.set(1 / Math.sqrt(squash), squash, 1 / Math.sqrt(squash))
+
+        if (leftArm) leftArm.rotation.set(-hop * 2.05, 0, -hop * 0.36)
+        if (rightArm) rightArm.rotation.set(-hop * 2.05, 0, hop * 0.36)
+        if (leftLeg) leftLeg.rotation.set(-hop * 0.28, 0, -hop * 0.14)
+        if (rightLeg) rightLeg.rotation.set(-hop * 0.28, 0, hop * 0.14)
+        if (leftWing) leftWing.rotation.set(0, hop * 0.28, -hop * 0.18)
+        if (rightWing) rightWing.rotation.set(0, -hop * 0.28, hop * 0.18)
+        if (head) head.rotation.set(-hop * 0.2, 0, Math.sin(ju * Math.PI * 6) * 0.14)
+        if (shield) {
+          shield.position.set(
+            PART_ANCHORS.shield[0] - hop * 0.16,
+            PART_ANCHORS.shield[1] + hop * 0.92,
+            PART_ANCHORS.shield[2] + hop * 0.14,
+          )
+          shield.rotation.set(-hop * 0.9, 0, -hop * 0.35)
+        }
+        flameLevel = hop * 0.38
+      }
+    } else if (t < 6.0) {
+      // Stage 2 (3.0–6.0s): Heroic double 360° spin showing off armor, shield, and wide wings.
+      const u = (t - 3.0) / 3.0
       const ease = u * u * (3 - 2 * u)
       const lift = Math.sin(u * Math.PI)
-      g.position.set(0, 0.14 + lift * 0.36, 0)
-      g.rotation.set(0, ease * Math.PI * 2, Math.sin(u * Math.PI * 2) * 0.09)
-      g.scale.setScalar(1 + lift * 0.09)
-      if (arms) arms.rotation.set(-lift * 0.6, 0, 0)
-      if (booster) booster.scale.setScalar(1 + lift * 0.15)
-    } else if (t < 3.8) {
-      // Stage 3 (2.5–3.8s): Joyful victory dance with rhythmic bounce, sway, and wave.
-      const u = (t - 2.5) / 1.3
-      const beat = u * Math.PI * 6
-      g.position.set(Math.sin(beat) * 0.26, Math.abs(Math.sin(beat)) * 0.32, 0)
-      g.rotation.set(
-        Math.sin(u * Math.PI * 3) * 0.1,
-        Math.sin(u * Math.PI * 3) * 0.55,
-        Math.sin(beat) * 0.16,
-      )
-      g.scale.set(1 + Math.sin(beat * 2) * 0.05, 1 - Math.sin(beat * 2) * 0.04, 1)
-      if (arms) arms.rotation.set(-0.65 - Math.abs(Math.sin(beat)) * 0.6, 0, Math.sin(beat) * 0.25)
-      if (head) head.rotation.set(Math.sin(beat) * 0.14, Math.sin(beat * 0.5) * 0.28, Math.sin(beat) * 0.16)
-    } else {
-      // Stage 4 (3.8–5.0s): Rocket booster hover-launch pose facing front!
-      const u = (t - 3.8) / 1.2
-      const lift = Math.sin(Math.min(1, u * 1.15) * (Math.PI / 2))
-      const hover = Math.sin(u * Math.PI * 6) * 0.05
-      g.position.set(0, lift * 0.58 + hover, lift * 0.2)
-      g.rotation.set(-lift * 0.18, Math.sin(u * Math.PI) * 0.2, 0)
-      g.scale.set(1 - lift * 0.02, 1 + lift * 0.08, 1 - lift * 0.02)
-      if (arms) arms.rotation.set(-0.45 - lift * 0.55, 0, 0)
-      if (booster) booster.scale.setScalar(1 + lift * 0.22 + Math.sin(u * Math.PI * 10) * 0.05)
+      ringSpeed = 3.2
+      g.position.set(0, 0.12 + lift * 0.42, 0)
+      g.rotation.set(0, ease * Math.PI * 4, Math.sin(u * Math.PI * 2) * 0.11)
+      g.scale.setScalar(1 + lift * 0.08)
+
+      if (leftArm) leftArm.rotation.set(-0.35 * lift, 0, -1.18 * lift)
+      if (rightArm) rightArm.rotation.set(-0.35 * lift, 0, 1.18 * lift)
+      if (leftLeg) leftLeg.rotation.set(0.24 * lift, 0, -0.1 * lift)
+      if (rightLeg) rightLeg.rotation.set(-0.18 * lift, 0, 0.1 * lift)
+      if (booster) booster.scale.setScalar(1 + lift * 0.16)
+      if (leftWing) leftWing.rotation.set(0, 0.42 * lift, -0.22 * lift)
+      if (rightWing) rightWing.rotation.set(0, -0.42 * lift, 0.22 * lift)
+      if (head) head.rotation.set(-0.08 * lift, Math.sin(u * Math.PI * 2) * 0.2, 0)
       if (shield) {
         shield.position.set(
-          PART_ANCHORS.shield[0] + lift * 0.08,
-          PART_ANCHORS.shield[1] + lift * 0.12,
-          PART_ANCHORS.shield[2] + lift * 0.24,
+          PART_ANCHORS.shield[0] - lift * 0.34,
+          PART_ANCHORS.shield[1] + lift * 0.48,
+          PART_ANCHORS.shield[2] + lift * 0.14,
+        )
+        shield.rotation.set(0, -lift * 0.35, -lift * 0.95)
+      }
+      flameLevel = lift * 0.45
+    } else if (t < 9.6) {
+      // Stage 3 (6.0–9.6s): Rhythmic 8-beat victory dance with alternating arms, stepping legs, and groove.
+      const u = (t - 6.0) / 3.6
+      const beat = u * Math.PI * 8
+      const sway = Math.sin(beat)
+      const bounce = Math.abs(Math.sin(beat))
+      const finale = u > 0.85 ? (u - 0.85) / 0.15 : 0
+      ringSpeed = 2.6
+
+      g.position.set(sway * 0.28 * (1 - finale), bounce * 0.28 + finale * 0.18, 0)
+      g.rotation.set(
+        Math.sin(beat * 0.5) * 0.08,
+        sway * 0.44 * (1 - finale),
+        sway * 0.15 * (1 - finale),
+      )
+      g.scale.set(1 + Math.sin(beat * 2) * 0.05, 1 - Math.sin(beat * 2) * 0.04, 1)
+
+      if (body) body.rotation.set(0, sway * 0.18 * (1 - finale), sway * 0.08 * (1 - finale))
+
+      // Alternating disco/robot arm pumps, ending in a double-arm victory cheer.
+      const leftUp = (1.05 + sway * 0.9) * (1 - finale) + 2.25 * finale
+      const rightUp = (1.05 - sway * 0.9) * (1 - finale) + 2.25 * finale
+      if (leftArm) {
+        leftArm.rotation.set(
+          -leftUp,
+          0,
+          -0.28 - Math.max(0, sway) * 0.42 * (1 - finale) - finale * 0.35,
+        )
+      }
+      if (rightArm) {
+        rightArm.rotation.set(
+          -rightUp,
+          0,
+          0.28 + Math.max(0, -sway) * 0.42 * (1 - finale) + finale * 0.35,
+        )
+      }
+
+      // Alternating stepping/marching legs in time with the groove.
+      const leftStep = Math.max(0, -sway) * (1 - finale)
+      const rightStep = Math.max(0, sway) * (1 - finale)
+      if (leftLeg) leftLeg.rotation.set(-leftStep * 0.48, 0, -0.06 - leftStep * 0.08)
+      if (rightLeg) rightLeg.rotation.set(-rightStep * 0.48, 0, 0.06 + rightStep * 0.08)
+
+      if (head) head.rotation.set(bounce * 0.16, sway * 0.32 * (1 - finale), sway * 0.2 * (1 - finale))
+      if (leftWing) leftWing.rotation.set(0, (0.15 + bounce * 0.3) * (1 - finale) + finale * 0.35, -bounce * 0.2)
+      if (rightWing) rightWing.rotation.set(0, -(0.15 + bounce * 0.3) * (1 - finale) - finale * 0.35, bounce * 0.2)
+      if (shield) {
+        const liftFactor = Math.min(1, leftUp / 2.0)
+        shield.position.set(
+          PART_ANCHORS.shield[0] - liftFactor * 0.14,
+          PART_ANCHORS.shield[1] + liftFactor * 0.72,
+          PART_ANCHORS.shield[2] + 0.16,
+        )
+        shield.rotation.set(-liftFactor * 0.75, 0, -liftFactor * 0.3)
+      }
+    } else {
+      // Stage 4 (9.6–13.0s): Rocket booster ignition -> heroic hover -> full blast-off!
+      const u = (t - 9.6) / 3.4
+      ringSpeed = 4.6
+
+      if (u < 0.26) {
+        // Phase A: Ignition crouch & thrust buildup.
+        const c = u / 0.26
+        const easeC = Math.sin(c * (Math.PI / 2))
+        const rumble = Math.sin(u * 90) * 0.025 * c
+        g.position.set(rumble, -0.22 * easeC, 0)
+        g.rotation.set(0.14 * easeC, 0, 0)
+        g.scale.set(1 + easeC * 0.06, 1 - easeC * 0.08, 1 + easeC * 0.06)
+        if (leftArm) leftArm.rotation.set(-0.55 * easeC, 0, -0.25 * easeC)
+        if (rightArm) rightArm.rotation.set(0.45 * easeC, 0, 0.25 * easeC)
+        if (leftLeg) leftLeg.rotation.set(-0.18 * easeC, 0, -0.1 * easeC)
+        if (rightLeg) rightLeg.rotation.set(-0.18 * easeC, 0, 0.1 * easeC)
+        if (leftWing) leftWing.rotation.set(0, 0.35 * easeC, -0.18 * easeC)
+        if (rightWing) rightWing.rotation.set(0, -0.35 * easeC, 0.18 * easeC)
+        if (shield) {
+          shield.position.set(
+            PART_ANCHORS.shield[0] + easeC * 0.12,
+            PART_ANCHORS.shield[1] + easeC * 0.16,
+            PART_ANCHORS.shield[2] + easeC * 0.32,
+          )
+        }
+        flameLevel = 0.2 + c * 0.7
+      } else {
+        // Phase B & C: Heroic rocket hover followed by upward launch surge!
+        const fu = (u - 0.26) / 0.74
+        const hoverLift = Math.sin(Math.min(1, fu * 1.45) * (Math.PI / 2))
+        const surge = fu > 0.72 ? Math.pow((fu - 0.72) / 0.28, 2.2) : 0
+        const rumble = Math.sin(u * 75) * 0.028 * (1 - surge * 0.5)
+        const bob = Math.sin(fu * Math.PI * 5) * 0.06 * (1 - surge)
+
+        g.position.set(rumble, -0.22 + hoverLift * 0.92 + bob + surge * 2.5, hoverLift * 0.22)
+        g.rotation.set(-0.22 * hoverLift - surge * 0.12, Math.sin(fu * Math.PI) * 0.18, 0)
+        g.scale.set(1 - hoverLift * 0.03, 1 + hoverLift * 0.09 + surge * 0.12, 1 - hoverLift * 0.03)
+
+        // Heroic launch pose: right fist thrusts skyward, left arm guards forward with shield!
+        if (rightArm) rightArm.rotation.set(-2.35 * hoverLift, 0, 0.22 * hoverLift)
+        if (leftArm) leftArm.rotation.set(-0.75 * hoverLift, 0, -0.35 * hoverLift)
+        if (leftLeg) leftLeg.rotation.set(0.22 * hoverLift, 0, -0.08 * hoverLift)
+        if (rightLeg) rightLeg.rotation.set(0.32 * hoverLift, 0, 0.08 * hoverLift)
+        if (head) head.rotation.set(-0.18 * hoverLift, 0, 0)
+        if (booster) {
+          booster.scale.setScalar(1 + hoverLift * 0.22 + Math.sin(u * 50) * 0.05)
+        }
+        if (leftWing) leftWing.rotation.set(0, 0.52 * hoverLift, -0.24 * hoverLift)
+        if (rightWing) rightWing.rotation.set(0, -0.52 * hoverLift, 0.24 * hoverLift)
+        if (shield) {
+          shield.position.set(
+            PART_ANCHORS.shield[0] + hoverLift * 0.14,
+            PART_ANCHORS.shield[1] + hoverLift * 0.28,
+            PART_ANCHORS.shield[2] + hoverLift * 0.36,
+          )
+          shield.rotation.set(-0.25 * hoverLift, 0.18 * hoverLift, 0)
+        }
+        flameLevel = 0.95 + Math.sin(u * 85) * 0.2 + surge * 0.65
+      }
+    }
+
+    // Update flickering 3D thruster flames beneath feet & backpack.
+    const flameVisible = flameLevel > 0.04
+    for (const ref of [leftFootFlameRef, rightFootFlameRef, packFlameRef]) {
+      const f = ref.current
+      if (!f) continue
+      f.visible = flameVisible
+      if (flameVisible) {
+        const flicker = 0.88 + Math.sin(t * 58) * 0.14
+        f.scale.set(
+          0.7 + flameLevel * 0.35,
+          flameLevel * flicker,
+          0.7 + flameLevel * 0.35,
         )
       }
     }
 
     if (ring) {
-      ring.rotation.z += delta * 1.8
+      ring.rotation.z += delta * ringSpeed
     }
     if (pulseRing) {
-      const p = (t * 1.4) % 1
-      const s = 0.75 + p * 1.35
+      const p = (t * (ringSpeed * 0.7)) % 1
+      const s = 0.75 + p * 1.45
       pulseRing.scale.set(s, s, 1)
       const mat = pulseRing.material as { opacity?: number }
       if (typeof mat.opacity === 'number') {
-        mat.opacity = (1 - p) * 0.75
+        mat.opacity = (1 - p) * 0.78
       }
     }
   })
 
   const ringColor = cooling ? '#38bdf8' : '#fbbf24'
   const accentRing = cooling ? '#7dd3fc' : '#2dd4bf'
+  const flameOuter = cooling ? '#38bdf8' : '#f97316'
+  const flameInner = cooling ? '#e0f2fe' : '#fef08a'
 
   // Slight +X offset visually centers the robot+left-shield silhouette on portrait screens.
   return (
@@ -208,23 +433,60 @@ function HeroRobotChoreography({ cooling, reducedMotion, onFirstFrame }: Choreog
         <group ref={headRef} position={PART_ANCHORS.head}>
           <HeadPart skin={skin} spread={0} />
         </group>
-        <group ref={armsRef} position={PART_ANCHORS.arms}>
-          <ArmsPart skin={skin} spread={0} />
+
+        {/* Independent left/right arms anchored at the shoulders for dance, spin, and launch poses */}
+        <group ref={leftArmRef} position={[-0.74, PART_ANCHORS.arms[1], 0]}>
+          <Arm skin={skin} side={-1} />
         </group>
-        <group position={PART_ANCHORS.body}>
+        <group ref={rightArmRef} position={[0.74, PART_ANCHORS.arms[1], 0]}>
+          <Arm skin={skin} side={1} />
+        </group>
+
+        <group ref={bodyRef} position={PART_ANCHORS.body}>
           <BodyPart skin={skin} spread={0} />
         </group>
-        <group position={PART_ANCHORS.legs}>
-          <LegsPart skin={skin} spread={0} />
+
+        {/* Independent left/right legs with attached feet + foot thruster flames */}
+        <group ref={leftLegRef} position={[-0.27, PART_ANCHORS.legs[1], 0]}>
+          <Leg skin={skin} side={-1} />
+          <group position={[0, FOOT_OFFSET_Y, 0]}>
+            <Foot skin={skin} />
+            <group ref={leftFootFlameRef} position={[0, -0.22, 0.02]} visible={false}>
+              <FlamePlume outerColor={flameOuter} innerColor={flameInner} />
+            </group>
+          </group>
         </group>
-        <group position={PART_ANCHORS.feet}>
-          <FeetPart skin={skin} spread={0} />
+        <group ref={rightLegRef} position={[0.27, PART_ANCHORS.legs[1], 0]}>
+          <Leg skin={skin} side={1} />
+          <group position={[0, FOOT_OFFSET_Y, 0]}>
+            <Foot skin={skin} />
+            <group ref={rightFootFlameRef} position={[0, -0.22, 0.02]} visible={false}>
+              <FlamePlume outerColor={flameOuter} innerColor={flameInner} />
+            </group>
+          </group>
         </group>
+
         <group ref={shieldRef} position={PART_ANCHORS.shield}>
           <ShieldPart skin={skin} spread={0} />
         </group>
+
+        {/* Articulated wing booster pack + twin exhaust flames */}
         <group ref={boosterRef} position={PART_ANCHORS.booster}>
-          <BoosterPart skin={skin} spread={0} />
+          <BoosterMount skin={skin} />
+          <group ref={leftWingRef} position={[-0.3, 0, 0]}>
+            <Wing skin={skin} side={-1} />
+          </group>
+          <group ref={rightWingRef} position={[0.3, 0, 0]}>
+            <Wing skin={skin} side={1} />
+          </group>
+          <group ref={packFlameRef} position={[0, -0.32, 0.02]} visible={false}>
+            <group position={[-0.18, 0, 0]} scale={[0.8, 1.15, 0.8]}>
+              <FlamePlume outerColor={flameOuter} innerColor={flameInner} />
+            </group>
+            <group position={[0.18, 0, 0]} scale={[0.8, 1.15, 0.8]}>
+              <FlamePlume outerColor={flameOuter} innerColor={flameInner} />
+            </group>
+          </group>
         </group>
       </group>
 
@@ -263,6 +525,8 @@ interface HeroActionShowProps {
   onComplete: () => void
 }
 
+const TOTAL_SECONDS = Math.round(HERO_ACTION_DURATION_MS / 1000)
+
 export function HeroActionShow({
   robotName,
   parts,
@@ -274,7 +538,7 @@ export function HeroActionShow({
   const reducedMotion = useReducedMotion()
   const [ready, setReady] = useState(!supported)
   const [stageIndex, setStageIndex] = useState(0)
-  const [secondsLeft, setSecondsLeft] = useState(5)
+  const [secondsLeft, setSecondsLeft] = useState(TOTAL_SECONDS)
   const cooling = mode === 'cooling'
 
   const handleFirstFrame = useCallback(() => {
@@ -288,37 +552,49 @@ export function HeroActionShow({
     return () => window.clearTimeout(id)
   }, [ready])
 
-  // Arm audio right away (inside the user's tap session for iOS Safari).
+  // Arm Web Audio + SpeechSynthesis right away inside the user's tap session for mobile Safari.
   useEffect(() => {
     void unlockAudio()
   }, [])
 
-  // Run the full 5-second visual countdown, stage cues, and synced audio once the robot is visible on screen.
+  // Run the full staged show timeline, countdown, and SFX once the robot is visible on screen.
   useEffect(() => {
     if (!ready) return
 
     const stopAudio = playHeroActionShow()
     navigator.vibrate?.([50, 40, 50, 40, 120])
 
-    const stageTimers = STAGE_CUES.slice(0, -1).map((cue, idx) =>
-      window.setTimeout(() => setStageIndex(idx + 1), cue.untilMs),
+    const stageTimers = HERO_STAGE_CUES.slice(1).map((cue, idx) =>
+      window.setTimeout(() => setStageIndex(idx + 1), cue.startMs),
     )
 
-    const countdownTimers = [4, 3, 2, 1].map((sec, idx) =>
-      window.setTimeout(() => setSecondsLeft(sec), (idx + 1) * 1000),
-    )
+    const countdownTimers = Array.from({ length: TOTAL_SECONDS - 1 }, (_, idx) => {
+      const sec = TOTAL_SECONDS - 1 - idx
+      return window.setTimeout(() => setSecondsLeft(sec), (idx + 1) * 1000)
+    })
 
     const finishTimer = window.setTimeout(onComplete, HERO_ACTION_DURATION_MS)
 
     return () => {
       stopAudio()
+      stopSpeech()
       for (const id of stageTimers) window.clearTimeout(id)
       for (const id of countdownTimers) window.clearTimeout(id)
       window.clearTimeout(finishTimer)
     }
   }, [ready, onComplete])
 
-  const cue = STAGE_CUES[stageIndex] ?? STAGE_CUES[STAGE_CUES.length - 1]!
+  // Speak each stage's Korean action message right as that stage activates.
+  useEffect(() => {
+    if (!ready) return
+    const activeCue = HERO_STAGE_CUES[stageIndex]
+    if (!activeCue) return
+    const text =
+      stageIndex === 0 ? `${robotName} 완성! ${activeCue.voice}` : activeCue.voice
+    speakKorean(text)
+  }, [ready, stageIndex, robotName])
+
+  const cue = HERO_STAGE_CUES[stageIndex] ?? HERO_STAGE_CUES[HERO_STAGE_CUES.length - 1]!
   const rim = cooling ? '#38bdf8' : '#fbbf24'
 
   return (
@@ -343,7 +619,7 @@ export function HeroActionShow({
         {supported ? (
           <Canvas
             dpr={[1, 1.5]}
-            camera={{ position: [0, 0.05, 10], fov: 36 }}
+            camera={{ position: [0, 0.1, 10], fov: 36 }}
             gl={{ antialias: true, alpha: true, powerPreference: 'high-performance' }}
             style={{ width: '100%', height: '100%', background: 'transparent' }}
           >
@@ -384,21 +660,13 @@ export function HeroActionShow({
           </Canvas>
         ) : (
           <div className="flex h-full w-full items-center justify-center px-6">
-            <div className="w-full max-w-[340px]">
+            <div key={stageIndex} className="w-full max-w-[340px]">
               <RobotSilhouette
                 parts={parts}
                 missionProgress={missionProgress}
                 mode={mode}
                 dockingPart={null}
-                celebrateAction={
-                  stageIndex === 0
-                    ? 'jump'
-                    : stageIndex === 1
-                      ? 'spin'
-                      : stageIndex === 2
-                        ? 'dance'
-                        : 'boost'
-                }
+                celebrateAction={cue.id}
                 rewards={[]}
               />
             </div>
@@ -446,6 +714,28 @@ export function HeroActionShow({
         style={{ paddingBottom: 'max(1.5rem, calc(env(safe-area-inset-bottom, 0px) + 1rem))' }}
       >
         <div className="rounded-2xl bg-slate-950/65 px-4 py-3 ring-1 ring-white/15 backdrop-blur-md">
+          {/* 4-step stage tracker */}
+          <div className="mb-2 flex items-center gap-1.5" aria-label="로봇 동작 단계">
+            {HERO_STAGE_CUES.map((step, idx) => {
+              const active = idx === stageIndex
+              const completed = idx < stageIndex
+              return (
+                <span
+                  key={step.id}
+                  className={`flex-1 rounded-full py-0.5 text-center font-display text-[11px] font-bold transition-all ${
+                    active
+                      ? 'bg-amber-300 text-slate-950 shadow-sm shadow-amber-400/50'
+                      : completed
+                        ? 'bg-teal-400/25 text-teal-200'
+                        : 'bg-white/10 text-amber-100/55'
+                  }`}
+                >
+                  {idx + 1}. {step.shortLabel}
+                </span>
+              )
+            })}
+          </div>
+
           <div className="flex items-center justify-between gap-2 text-xs font-bold text-amber-100/90 sm:text-sm">
             <span className="truncate">{cue.subtitle}</span>
             <span className="shrink-0 font-display text-amber-300 tabular-nums">
@@ -454,7 +744,10 @@ export function HeroActionShow({
           </div>
           <div className="mt-2 h-2 overflow-hidden rounded-full bg-white/15">
             {ready && (
-              <div className="animate-hero-progress h-full origin-left rounded-full bg-gradient-to-r from-amber-300 via-orange-400 to-teal-300" />
+              <div
+                className="animate-hero-progress h-full origin-left rounded-full bg-gradient-to-r from-amber-300 via-orange-400 to-teal-300"
+                style={{ animationDuration: `${HERO_ACTION_DURATION_MS}ms` }}
+              />
             )}
           </div>
         </div>

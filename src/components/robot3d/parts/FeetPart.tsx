@@ -3,7 +3,7 @@ import type { Skin, PartProps } from '../materials'
 import { Thruster } from './pieces'
 import { MirroredPair } from './MirroredPair'
 
-function Foot({ skin }: { skin: Skin }) {
+export function Foot({ skin }: { skin: Skin }) {
   return (
     <group>
       <mesh position={[0, 0.08, 0]} castShadow>
