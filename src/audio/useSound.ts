@@ -15,7 +15,9 @@ export function useSoundSync(soundOn: boolean) {
     let listening = false
 
     const opts: AddEventListenerOptions = { capture: true, passive: true }
-    const events = ['pointerdown', 'touchstart', 'touchend', 'click', 'keydown'] as const
+    // Use activation-granting release/click events (pointerdown/touchstart do not unlock
+    // AudioContext in iOS Safari or mobile Chrome and can leave resume() pending).
+    const events = ['touchend', 'pointerup', 'click', 'keydown'] as const
 
     const remove = () => {
       if (!listening) return
