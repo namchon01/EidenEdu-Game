@@ -25,6 +25,15 @@ export const CELEBRATE_LABELS: Record<CelebrateAction, string> = {
   wiggle: '통통 흔들기!',
 }
 
+export const CELEBRATE_VOICE_EN: Record<CelebrateAction, string> = {
+  jump: 'Boing boing! Super jump!',
+  spin: 'Whoa! Hero spin!',
+  wave: 'Hello hero! Wave your arms!',
+  dance: 'Yay! Victory dance time!',
+  boost: 'Booster power up! Ready to fly!',
+  wiggle: 'Wiggle wiggle! Awesome job!',
+}
+
 export function pickCelebrateAction(seed = Date.now()): CelebrateAction {
   return CELEBRATE_ACTIONS[seed % CELEBRATE_ACTIONS.length]!
 }

@@ -4,7 +4,7 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { DoubleSide, type Group, type Mesh, type PerspectiveCamera } from 'three'
 import { playHeroActionShow } from '../../audio/celebrate'
 import { unlockAudio } from '../../audio/soundEngine'
-import { speakKorean, stopSpeech } from '../../audio/voice'
+import { englishRobotName, speakEnglish, stopSpeech } from '../../audio/voice'
 import { PART_ANCHORS } from '../../hooks/useAssembly'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
 import type { GameMode, PartId } from '../../types/game'
@@ -19,7 +19,7 @@ import { HeadPart } from './parts/HeadPart'
 import { Leg } from './parts/LegsPart'
 import { ShieldPart } from './parts/ShieldPart'
 
-export const HERO_ACTION_DURATION_MS = 13000
+export const HERO_ACTION_DURATION_MS = 14000
 
 const FLOOR_Y = -1.98
 const FOOT_OFFSET_Y = PART_ANCHORS.feet[1] - PART_ANCHORS.legs[1]
@@ -31,45 +31,45 @@ interface HeroStageCue {
   shortLabel: string
   badge: string
   subtitle: string
-  voice: string
+  voiceEn: string
 }
 
 const HERO_STAGE_CUES: HeroStageCue[] = [
   {
     id: 'jump',
     startMs: 0,
-    untilMs: 3000,
+    untilMs: 3200,
     shortLabel: '점프',
     badge: '⚡ 파워 업! 폴짝 점프!',
     subtitle: '완성된 로봇이 힘차게 뛰어올라요!',
-    voice: '파워 업! 폴짝 점프! 완성된 로봇이 힘차게 뛰어올라요!',
+    voiceEn: 'Power up! Super jump! Jump high to the sky!',
   },
   {
     id: 'spin',
-    startMs: 3000,
-    untilMs: 6000,
+    startMs: 3200,
+    untilMs: 6400,
     shortLabel: '스핀',
     badge: '🌀 빙글빙글 히어로 스핀!',
     subtitle: '멋진 갑옷과 날개를 뽐내요!',
-    voice: '빙글빙글 히어로 스핀! 멋진 갑옷과 날개를 뽐내요!',
+    voiceEn: 'Hero spin! Spin around and show off your cool armor and wings!',
   },
   {
     id: 'dance',
-    startMs: 6000,
-    untilMs: 9600,
+    startMs: 6400,
+    untilMs: 10200,
     shortLabel: '댄스',
     badge: '🎉 신나는 승리 댄스!',
     subtitle: '팔다리를 흔들며 신나게 춤을 춰요!',
-    voice: '신나는 승리 댄스! 팔다리를 흔들며 신나게 춤을 춰요!',
+    voiceEn: 'Victory dance! Move your arms and legs and dance to the beat!',
   },
   {
     id: 'boost',
-    startMs: 9600,
+    startMs: 10200,
     untilMs: HERO_ACTION_DURATION_MS,
     shortLabel: '출동',
     badge: '🚀 로켓 부스터 출동!',
     subtitle: '부스터 점화! 히어로 출동식이 시작돼요!',
-    voice: '로켓 부스터 출동! 부스터 점화! 출동 준비 완료!',
+    voiceEn: 'Rocket booster launch! Three, two, one, blast off!',
   },
 ]
 
@@ -211,183 +211,257 @@ function HeroRobotChoreography({ cooling, reducedMotion, onFirstFrame }: Choreog
     let flameLevel = 0
     let ringSpeed = 1.8
 
-    if (t < 3.0) {
-      // Stage 1 (0–3.0s): Power-up crouch -> 3 joyful springy jumps with arms cheering high.
-      const u = t / 3.0
-      if (u < 0.12) {
-        const charge = Math.sin((u / 0.12) * Math.PI)
-        g.position.set(0, -charge * 0.16, 0)
-        g.rotation.set(charge * 0.12, 0, 0)
-        g.scale.set(1 + charge * 0.08, 1 - charge * 0.1, 1 + charge * 0.08)
-        if (leftArm) leftArm.rotation.set(charge * 0.45, 0, -charge * 0.25)
-        if (rightArm) rightArm.rotation.set(charge * 0.45, 0, charge * 0.25)
+    if (t < 3.2) {
+      // Stage 1 (0–3.2s): Power-up crouch -> 3 athletic parabolic star-jumps with landing squash!
+      const u = t / 3.2
+      if (u < 0.14) {
+        const charge = Math.sin((u / 0.14) * Math.PI)
+        g.position.set(0, -charge * 0.22, 0)
+        g.rotation.set(charge * 0.15, 0, 0)
+        g.scale.set(1 + charge * 0.1, 1 - charge * 0.13, 1 + charge * 0.1)
+        if (leftArm) leftArm.rotation.set(charge * 0.65, 0, -charge * 0.28)
+        if (rightArm) rightArm.rotation.set(charge * 0.65, 0, charge * 0.28)
+        if (leftLeg) leftLeg.rotation.set(-charge * 0.16, 0, -charge * 0.08)
+        if (rightLeg) rightLeg.rotation.set(-charge * 0.16, 0, charge * 0.08)
       } else {
-        const ju = (u - 0.12) / 0.88
-        const hop = Math.abs(Math.sin(ju * Math.PI * 3))
-        const sway = Math.sin(ju * Math.PI * 3)
-        g.position.set(0, hop * 0.7, 0)
-        g.rotation.set(-hop * 0.09, sway * 0.22, Math.sin(ju * Math.PI * 6) * 0.07)
-        const squash = 1 - (1 - hop) * 0.1
-        g.scale.set(1 / Math.sqrt(squash), squash, 1 / Math.sqrt(squash))
+        const ju = (u - 0.14) / 0.86
+        const jumpIdx = Math.min(2, Math.floor(ju * 3))
+        const local = (ju * 3) % 1
+        // Brief ground crouch before/after each parabolic arc for snappy bounce feel.
+        const inAir = local > 0.12 && local < 0.88
+        const airU = inAir ? (local - 0.12) / 0.76 : 0
+        const hop = inAir ? Math.sin(airU * Math.PI) : 0
+        const heightBoost = 0.66 + jumpIdx * 0.1 // each jump leaps slightly higher!
+        const landSquash = inAir ? 0 : Math.sin((local <= 0.12 ? local / 0.12 : (1 - local) / 0.12) * Math.PI)
+        const dir = jumpIdx % 2 === 0 ? 1 : -1
 
-        if (leftArm) leftArm.rotation.set(-hop * 2.05, 0, -hop * 0.36)
-        if (rightArm) rightArm.rotation.set(-hop * 2.05, 0, hop * 0.36)
-        if (leftLeg) leftLeg.rotation.set(-hop * 0.28, 0, -hop * 0.14)
-        if (rightLeg) rightLeg.rotation.set(-hop * 0.28, 0, hop * 0.14)
-        if (leftWing) leftWing.rotation.set(0, hop * 0.28, -hop * 0.18)
-        if (rightWing) rightWing.rotation.set(0, -hop * 0.28, hop * 0.18)
-        if (head) head.rotation.set(-hop * 0.2, 0, Math.sin(ju * Math.PI * 6) * 0.14)
+        g.position.set(0, hop * heightBoost - landSquash * 0.14, 0)
+        g.rotation.set(-hop * 0.11 + landSquash * 0.08, dir * hop * 0.22, dir * hop * 0.07)
+        const stretchY = 1 + hop * 0.09 - landSquash * 0.12
+        const invXZ = 1 / Math.sqrt(stretchY)
+        g.scale.set(invXZ, stretchY, invXZ)
+
+        // Arms shoot overhead into an ecstatic V-cheer; legs flare out in a star-jump!
+        if (leftArm) leftArm.rotation.set(-hop * 2.4 + landSquash * 0.35, 0, -hop * 0.42)
+        if (rightArm) rightArm.rotation.set(-hop * 2.4 + landSquash * 0.35, 0, hop * 0.42)
+        if (leftLeg) leftLeg.rotation.set(-hop * 0.32, 0, -hop * 0.26)
+        if (rightLeg) rightLeg.rotation.set(-hop * 0.32, 0, hop * 0.26)
+        if (leftWing) leftWing.rotation.set(0, hop * 0.35, -hop * 0.24)
+        if (rightWing) rightWing.rotation.set(0, -hop * 0.35, hop * 0.24)
+        if (head) head.rotation.set(-hop * 0.22, 0, dir * hop * 0.16)
         if (shield) {
           shield.position.set(
-            PART_ANCHORS.shield[0] - hop * 0.16,
-            PART_ANCHORS.shield[1] + hop * 0.92,
-            PART_ANCHORS.shield[2] + hop * 0.14,
+            PART_ANCHORS.shield[0] - hop * 0.18,
+            PART_ANCHORS.shield[1] + hop * 1.02,
+            PART_ANCHORS.shield[2] + hop * 0.12,
           )
-          shield.rotation.set(-hop * 0.9, 0, -hop * 0.35)
+          shield.rotation.set(-hop * 1.05, 0, -hop * 0.38)
         }
-        flameLevel = hop * 0.38
+        flameLevel = hop * 0.48
       }
-    } else if (t < 6.0) {
-      // Stage 2 (3.0–6.0s): Heroic double 360° spin showing off armor, shield, and wide wings.
-      const u = (t - 3.0) / 3.0
-      const ease = u * u * (3 - 2 * u)
-      const lift = Math.sin(u * Math.PI)
-      ringSpeed = 3.2
-      g.position.set(0, 0.12 + lift * 0.42, 0)
-      g.rotation.set(0, ease * Math.PI * 4, Math.sin(u * Math.PI * 2) * 0.11)
-      g.scale.setScalar(1 + lift * 0.08)
+    } else if (t < 6.4) {
+      // Stage 2 (3.2–6.4s): Dazzling 3x 360° hero spin showing armor & wings -> proud superhero landing pose!
+      const u = (t - 3.2) / 3.2
+      ringSpeed = 3.8
 
-      if (leftArm) leftArm.rotation.set(-0.35 * lift, 0, -1.18 * lift)
-      if (rightArm) rightArm.rotation.set(-0.35 * lift, 0, 1.18 * lift)
-      if (leftLeg) leftLeg.rotation.set(0.24 * lift, 0, -0.1 * lift)
-      if (rightLeg) rightLeg.rotation.set(-0.18 * lift, 0, 0.1 * lift)
-      if (booster) booster.scale.setScalar(1 + lift * 0.16)
-      if (leftWing) leftWing.rotation.set(0, 0.42 * lift, -0.22 * lift)
-      if (rightWing) rightWing.rotation.set(0, -0.42 * lift, 0.22 * lift)
-      if (head) head.rotation.set(-0.08 * lift, Math.sin(u * Math.PI * 2) * 0.2, 0)
-      if (shield) {
-        shield.position.set(
-          PART_ANCHORS.shield[0] - lift * 0.34,
-          PART_ANCHORS.shield[1] + lift * 0.48,
-          PART_ANCHORS.shield[2] + lift * 0.14,
-        )
-        shield.rotation.set(0, -lift * 0.35, -lift * 0.95)
+      if (u < 0.78) {
+        const su = u / 0.78
+        const ease = su * su * (3 - 2 * su)
+        const lift = Math.sin(su * Math.PI)
+        g.position.set(0, 0.12 + lift * 0.46, 0)
+        g.rotation.set(0, ease * Math.PI * 6, Math.sin(su * Math.PI * 2) * 0.14)
+        g.scale.setScalar(1 + lift * 0.08)
+
+        // Wide superhero T-pose spin showing off arms, shield, and full wingspan.
+        if (leftArm) leftArm.rotation.set(-0.25 * lift, 0, -1.35 * lift)
+        if (rightArm) rightArm.rotation.set(-0.25 * lift, 0, 1.35 * lift)
+        if (leftLeg) leftLeg.rotation.set(0.28 * lift, 0, -0.14 * lift)
+        if (rightLeg) rightLeg.rotation.set(-0.22 * lift, 0, 0.14 * lift)
+        if (booster) booster.scale.setScalar(1 + lift * 0.2)
+        if (leftWing) leftWing.rotation.set(0, 0.52 * lift, -0.28 * lift)
+        if (rightWing) rightWing.rotation.set(0, -0.52 * lift, 0.28 * lift)
+        if (head) head.rotation.set(-0.08 * lift, Math.sin(su * Math.PI * 2) * 0.22, 0)
+        if (shield) {
+          shield.position.set(
+            PART_ANCHORS.shield[0] - lift * 0.42,
+            PART_ANCHORS.shield[1] + lift * 0.58,
+            PART_ANCHORS.shield[2] + lift * 0.14,
+          )
+          shield.rotation.set(0, -lift * 0.4, -lift * 1.15)
+        }
+        flameLevel = lift * 0.52
+      } else {
+        // Superhero showcase landing pose facing camera: flex right arm, thrust shield forward!
+        const pu = (u - 0.78) / 0.22
+        const snap = Math.sin(Math.min(1, pu * 1.4) * (Math.PI / 2))
+        ringSpeed = 2.0
+        g.position.set(0, (1 - snap) * 0.12, snap * 0.15)
+        g.rotation.set(-0.06 * snap, -0.18 * snap, 0)
+        g.scale.setScalar(1 + snap * 0.05)
+
+        if (rightArm) rightArm.rotation.set(-1.75 * snap, 0, 0.45 * snap)
+        if (leftArm) leftArm.rotation.set(-0.95 * snap, 0.25 * snap, -0.25 * snap)
+        if (leftLeg) leftLeg.rotation.set(-0.12 * snap, 0, -0.14 * snap)
+        if (rightLeg) rightLeg.rotation.set(0.12 * snap, 0, 0.14 * snap)
+        if (leftWing) leftWing.rotation.set(0, 0.35 * snap, -0.18 * snap)
+        if (rightWing) rightWing.rotation.set(0, -0.35 * snap, 0.18 * snap)
+        if (shield) {
+          shield.position.set(
+            PART_ANCHORS.shield[0] + snap * 0.18,
+            PART_ANCHORS.shield[1] + snap * 0.34,
+            PART_ANCHORS.shield[2] + snap * 0.45,
+          )
+          shield.rotation.set(-0.15 * snap, 0.25 * snap, 0)
+        }
       }
-      flameLevel = lift * 0.45
-    } else if (t < 9.6) {
-      // Stage 3 (6.0–9.6s): Rhythmic 8-beat victory dance with alternating arms, stepping legs, and groove.
-      const u = (t - 6.0) / 3.6
-      const beat = u * Math.PI * 8
-      const sway = Math.sin(beat)
-      const bounce = Math.abs(Math.sin(beat))
-      const finale = u > 0.85 ? (u - 0.85) / 0.15 : 0
-      ringSpeed = 2.6
+    } else if (t < 10.2) {
+      // Stage 3 (6.4–10.2s): Two-part victory dance:
+      //   Part A (0–50%): Side-to-side disco arm punch & marching steps
+      //   Part B (50–86%): Overhead double-arm wave & playful foot shimmy
+      //   Finale (86–100%): Double-arm victory cheer freeze!
+      const u = (t - 6.4) / 3.8
+      ringSpeed = 2.8
 
-      g.position.set(sway * 0.28 * (1 - finale), bounce * 0.28 + finale * 0.18, 0)
-      g.rotation.set(
-        Math.sin(beat * 0.5) * 0.08,
-        sway * 0.44 * (1 - finale),
-        sway * 0.15 * (1 - finale),
-      )
-      g.scale.set(1 + Math.sin(beat * 2) * 0.05, 1 - Math.sin(beat * 2) * 0.04, 1)
+      if (u < 0.5) {
+        const du = u / 0.5
+        const beat = du * Math.PI * 4
+        const sway = Math.sin(beat)
+        const bounce = Math.abs(Math.sin(beat))
 
-      if (body) body.rotation.set(0, sway * 0.18 * (1 - finale), sway * 0.08 * (1 - finale))
+        g.position.set(sway * 0.32, bounce * 0.28, 0)
+        g.rotation.set(Math.sin(beat * 0.5) * 0.08, sway * 0.46, sway * 0.16)
+        g.scale.set(1 + Math.sin(beat * 2) * 0.05, 1 - Math.sin(beat * 2) * 0.04, 1)
+        if (body) body.rotation.set(0, sway * 0.22, sway * 0.1)
 
-      // Alternating disco/robot arm pumps, ending in a double-arm victory cheer.
-      const leftUp = (1.05 + sway * 0.9) * (1 - finale) + 2.25 * finale
-      const rightUp = (1.05 - sway * 0.9) * (1 - finale) + 2.25 * finale
-      if (leftArm) {
-        leftArm.rotation.set(
-          -leftUp,
-          0,
-          -0.28 - Math.max(0, sway) * 0.42 * (1 - finale) - finale * 0.35,
-        )
-      }
-      if (rightArm) {
-        rightArm.rotation.set(
-          -rightUp,
-          0,
-          0.28 + Math.max(0, -sway) * 0.42 * (1 - finale) + finale * 0.35,
-        )
-      }
+        // Alternating disco punches (left up / right down -> swap!)
+        const leftUp = 1.15 + sway * 1.15
+        const rightUp = 1.15 - sway * 1.15
+        if (leftArm) leftArm.rotation.set(-leftUp, 0, -0.32 - Math.max(0, sway) * 0.45)
+        if (rightArm) rightArm.rotation.set(-rightUp, 0, 0.32 + Math.max(0, -sway) * 0.45)
 
-      // Alternating stepping/marching legs in time with the groove.
-      const leftStep = Math.max(0, -sway) * (1 - finale)
-      const rightStep = Math.max(0, sway) * (1 - finale)
-      if (leftLeg) leftLeg.rotation.set(-leftStep * 0.48, 0, -0.06 - leftStep * 0.08)
-      if (rightLeg) rightLeg.rotation.set(-rightStep * 0.48, 0, 0.06 + rightStep * 0.08)
+        // Opposite knee/leg march in rhythm
+        const leftStep = Math.max(0, -sway)
+        const rightStep = Math.max(0, sway)
+        if (leftLeg) leftLeg.rotation.set(-leftStep * 0.55, 0, -0.08 - leftStep * 0.1)
+        if (rightLeg) rightLeg.rotation.set(-rightStep * 0.55, 0, 0.08 + rightStep * 0.1)
 
-      if (head) head.rotation.set(bounce * 0.16, sway * 0.32 * (1 - finale), sway * 0.2 * (1 - finale))
-      if (leftWing) leftWing.rotation.set(0, (0.15 + bounce * 0.3) * (1 - finale) + finale * 0.35, -bounce * 0.2)
-      if (rightWing) rightWing.rotation.set(0, -(0.15 + bounce * 0.3) * (1 - finale) - finale * 0.35, bounce * 0.2)
-      if (shield) {
-        const liftFactor = Math.min(1, leftUp / 2.0)
-        shield.position.set(
-          PART_ANCHORS.shield[0] - liftFactor * 0.14,
-          PART_ANCHORS.shield[1] + liftFactor * 0.72,
-          PART_ANCHORS.shield[2] + 0.16,
-        )
-        shield.rotation.set(-liftFactor * 0.75, 0, -liftFactor * 0.3)
+        if (head) head.rotation.set(bounce * 0.16, sway * 0.36, sway * 0.22)
+        if (leftWing) leftWing.rotation.set(0, 0.18 + bounce * 0.32, -bounce * 0.22)
+        if (rightWing) rightWing.rotation.set(0, -(0.18 + bounce * 0.32), bounce * 0.22)
+        if (shield) {
+          const lf = Math.min(1, leftUp / 2.2)
+          shield.position.set(
+            PART_ANCHORS.shield[0] - lf * 0.16,
+            PART_ANCHORS.shield[1] + lf * 0.85,
+            PART_ANCHORS.shield[2] + 0.16,
+          )
+          shield.rotation.set(-lf * 0.85, 0, -lf * 0.32)
+        }
+      } else if (u < 0.86) {
+        const wu = (u - 0.5) / 0.36
+        const wave = Math.sin(wu * Math.PI * 6)
+        const bounce = Math.abs(Math.sin(wu * Math.PI * 6))
+
+        g.position.set(wave * 0.22, bounce * 0.24, 0)
+        g.rotation.set(-0.06, wave * 0.26, wave * 0.18)
+        g.scale.set(1 + bounce * 0.04, 1 - bounce * 0.03, 1)
+
+        // Both arms high overhead waving left-right together!
+        if (leftArm) leftArm.rotation.set(-2.35, 0, -0.35 + wave * 0.45)
+        if (rightArm) rightArm.rotation.set(-2.35, 0, 0.35 + wave * 0.45)
+        if (leftLeg) leftLeg.rotation.set(-Math.max(0, wave) * 0.4, 0, -0.12)
+        if (rightLeg) rightLeg.rotation.set(-Math.max(0, -wave) * 0.4, 0, 0.12)
+        if (head) head.rotation.set(-0.12, wave * 0.28, wave * 0.24)
+        if (leftWing) leftWing.rotation.set(0, 0.32 + bounce * 0.25, -0.25)
+        if (rightWing) rightWing.rotation.set(0, -(0.32 + bounce * 0.25), 0.25)
+        if (shield) {
+          shield.position.set(
+            PART_ANCHORS.shield[0] - 0.14 + wave * 0.22,
+            PART_ANCHORS.shield[1] + 0.96,
+            PART_ANCHORS.shield[2] + 0.14,
+          )
+          shield.rotation.set(-0.95, 0, -0.35 + wave * 0.4)
+        }
+      } else {
+        const fu = (u - 0.86) / 0.14
+        const pop = Math.sin(Math.min(1, fu * 1.5) * (Math.PI / 2))
+        g.position.set(0, pop * 0.22, 0)
+        g.rotation.set(-0.08 * pop, 0, 0)
+        g.scale.setScalar(1 + pop * 0.06)
+        if (leftArm) leftArm.rotation.set(-2.35, 0, -0.45 * pop)
+        if (rightArm) rightArm.rotation.set(-2.35, 0, 0.45 * pop)
+        if (leftLeg) leftLeg.rotation.set(0, 0, -0.15 * pop)
+        if (rightLeg) rightLeg.rotation.set(0, 0, 0.15 * pop)
+        if (leftWing) leftWing.rotation.set(0, 0.42 * pop, -0.22 * pop)
+        if (rightWing) rightWing.rotation.set(0, -0.42 * pop, 0.22 * pop)
+        if (shield) {
+          shield.position.set(
+            PART_ANCHORS.shield[0] - 0.18,
+            PART_ANCHORS.shield[1] + 0.98,
+            PART_ANCHORS.shield[2] + 0.14,
+          )
+          shield.rotation.set(-0.95, 0, -0.4)
+        }
       }
     } else {
-      // Stage 4 (9.6–13.0s): Rocket booster ignition -> heroic hover -> full blast-off!
-      const u = (t - 9.6) / 3.4
-      ringSpeed = 4.6
+      // Stage 4 (10.2–14.0s): Countdown ignition crouch -> heroic rocket hover -> skyward blast-off!
+      const u = (t - 10.2) / 3.8
+      ringSpeed = 5.0
 
-      if (u < 0.26) {
-        // Phase A: Ignition crouch & thrust buildup.
-        const c = u / 0.26
+      if (u < 0.3) {
+        // Phase A: "3, 2, 1..." deep launch-pad crouch & thruster ignition!
+        const c = u / 0.3
         const easeC = Math.sin(c * (Math.PI / 2))
-        const rumble = Math.sin(u * 90) * 0.025 * c
-        g.position.set(rumble, -0.22 * easeC, 0)
-        g.rotation.set(0.14 * easeC, 0, 0)
-        g.scale.set(1 + easeC * 0.06, 1 - easeC * 0.08, 1 + easeC * 0.06)
-        if (leftArm) leftArm.rotation.set(-0.55 * easeC, 0, -0.25 * easeC)
-        if (rightArm) rightArm.rotation.set(0.45 * easeC, 0, 0.25 * easeC)
-        if (leftLeg) leftLeg.rotation.set(-0.18 * easeC, 0, -0.1 * easeC)
-        if (rightLeg) rightLeg.rotation.set(-0.18 * easeC, 0, 0.1 * easeC)
-        if (leftWing) leftWing.rotation.set(0, 0.35 * easeC, -0.18 * easeC)
-        if (rightWing) rightWing.rotation.set(0, -0.35 * easeC, 0.18 * easeC)
+        const rumble = Math.sin(u * 105) * 0.03 * c
+        g.position.set(rumble, -0.26 * easeC, 0)
+        g.rotation.set(0.18 * easeC, 0, 0)
+        g.scale.set(1 + easeC * 0.08, 1 - easeC * 0.1, 1 + easeC * 0.08)
+        if (leftArm) leftArm.rotation.set(-0.65 * easeC, 0, -0.28 * easeC)
+        if (rightArm) rightArm.rotation.set(0.55 * easeC, 0, 0.28 * easeC)
+        if (leftLeg) leftLeg.rotation.set(-0.22 * easeC, 0, -0.12 * easeC)
+        if (rightLeg) rightLeg.rotation.set(-0.22 * easeC, 0, 0.12 * easeC)
+        if (leftWing) leftWing.rotation.set(0, 0.4 * easeC, -0.22 * easeC)
+        if (rightWing) rightWing.rotation.set(0, -0.4 * easeC, 0.22 * easeC)
         if (shield) {
           shield.position.set(
-            PART_ANCHORS.shield[0] + easeC * 0.12,
-            PART_ANCHORS.shield[1] + easeC * 0.16,
-            PART_ANCHORS.shield[2] + easeC * 0.32,
+            PART_ANCHORS.shield[0] + easeC * 0.14,
+            PART_ANCHORS.shield[1] + easeC * 0.18,
+            PART_ANCHORS.shield[2] + easeC * 0.36,
           )
         }
-        flameLevel = 0.2 + c * 0.7
+        flameLevel = 0.25 + c * 0.85
       } else {
-        // Phase B & C: Heroic rocket hover followed by upward launch surge!
-        const fu = (u - 0.26) / 0.74
-        const hoverLift = Math.sin(Math.min(1, fu * 1.45) * (Math.PI / 2))
-        const surge = fu > 0.72 ? Math.pow((fu - 0.72) / 0.28, 2.2) : 0
-        const rumble = Math.sin(u * 75) * 0.028 * (1 - surge * 0.5)
+        // Phase B & C: "...Blast off!" heroic superhero flight hover -> rapid skyward launch surge!
+        const fu = (u - 0.3) / 0.7
+        const hoverLift = Math.sin(Math.min(1, fu * 1.4) * (Math.PI / 2))
+        const surge = fu > 0.68 ? Math.pow((fu - 0.68) / 0.32, 2.2) : 0
+        const rumble = Math.sin(u * 85) * 0.03 * (1 - surge * 0.4)
         const bob = Math.sin(fu * Math.PI * 5) * 0.06 * (1 - surge)
 
-        g.position.set(rumble, -0.22 + hoverLift * 0.92 + bob + surge * 2.5, hoverLift * 0.22)
-        g.rotation.set(-0.22 * hoverLift - surge * 0.12, Math.sin(fu * Math.PI) * 0.18, 0)
-        g.scale.set(1 - hoverLift * 0.03, 1 + hoverLift * 0.09 + surge * 0.12, 1 - hoverLift * 0.03)
+        g.position.set(rumble, -0.26 + hoverLift * 0.96 + bob + surge * 2.8, hoverLift * 0.24)
+        g.rotation.set(-0.24 * hoverLift - surge * 0.14, Math.sin(fu * Math.PI) * 0.18, 0)
+        g.scale.set(1 - hoverLift * 0.03, 1 + hoverLift * 0.1 + surge * 0.14, 1 - hoverLift * 0.03)
 
-        // Heroic launch pose: right fist thrusts skyward, left arm guards forward with shield!
-        if (rightArm) rightArm.rotation.set(-2.35 * hoverLift, 0, 0.22 * hoverLift)
-        if (leftArm) leftArm.rotation.set(-0.75 * hoverLift, 0, -0.35 * hoverLift)
-        if (leftLeg) leftLeg.rotation.set(0.22 * hoverLift, 0, -0.08 * hoverLift)
-        if (rightLeg) rightLeg.rotation.set(0.32 * hoverLift, 0, 0.08 * hoverLift)
-        if (head) head.rotation.set(-0.18 * hoverLift, 0, 0)
+        // Classic superhero flight pose: right fist skyward, left arm shielding forward!
+        if (rightArm) rightArm.rotation.set(-2.45 * hoverLift, 0, 0.22 * hoverLift)
+        if (leftArm) leftArm.rotation.set(-0.85 * hoverLift, 0, -0.35 * hoverLift)
+        if (leftLeg) leftLeg.rotation.set(0.24 * hoverLift, 0, -0.08 * hoverLift)
+        if (rightLeg) rightLeg.rotation.set(0.36 * hoverLift, 0, 0.08 * hoverLift)
+        if (head) head.rotation.set(-0.22 * hoverLift, 0, 0)
         if (booster) {
-          booster.scale.setScalar(1 + hoverLift * 0.22 + Math.sin(u * 50) * 0.05)
+          booster.scale.setScalar(1 + hoverLift * 0.24 + Math.sin(u * 55) * 0.05)
         }
-        if (leftWing) leftWing.rotation.set(0, 0.52 * hoverLift, -0.24 * hoverLift)
-        if (rightWing) rightWing.rotation.set(0, -0.52 * hoverLift, 0.24 * hoverLift)
+        if (leftWing) leftWing.rotation.set(0, 0.58 * hoverLift, -0.26 * hoverLift)
+        if (rightWing) rightWing.rotation.set(0, -0.58 * hoverLift, 0.26 * hoverLift)
         if (shield) {
           shield.position.set(
-            PART_ANCHORS.shield[0] + hoverLift * 0.14,
-            PART_ANCHORS.shield[1] + hoverLift * 0.28,
-            PART_ANCHORS.shield[2] + hoverLift * 0.36,
+            PART_ANCHORS.shield[0] + hoverLift * 0.16,
+            PART_ANCHORS.shield[1] + hoverLift * 0.3,
+            PART_ANCHORS.shield[2] + hoverLift * 0.4,
           )
-          shield.rotation.set(-0.25 * hoverLift, 0.18 * hoverLift, 0)
+          shield.rotation.set(-0.25 * hoverLift, 0.2 * hoverLift, 0)
         }
-        flameLevel = 0.95 + Math.sin(u * 85) * 0.2 + surge * 0.65
+        flameLevel = 1.05 + Math.sin(u * 90) * 0.22 + surge * 0.75
       }
     }
 
@@ -584,14 +658,16 @@ export function HeroActionShow({
     }
   }, [ready, onComplete])
 
-  // Speak each stage's Korean action message right as that stage activates.
+  // Speak each stage's English action message right as that stage activates.
   useEffect(() => {
     if (!ready) return
     const activeCue = HERO_STAGE_CUES[stageIndex]
     if (!activeCue) return
     const text =
-      stageIndex === 0 ? `${robotName} 완성! ${activeCue.voice}` : activeCue.voice
-    speakKorean(text)
+      stageIndex === 0
+        ? `${englishRobotName(robotName)} is ready! ${activeCue.voiceEn}`
+        : activeCue.voiceEn
+    speakEnglish(text)
   }, [ready, stageIndex, robotName])
 
   const cue = HERO_STAGE_CUES[stageIndex] ?? HERO_STAGE_CUES[HERO_STAGE_CUES.length - 1]!

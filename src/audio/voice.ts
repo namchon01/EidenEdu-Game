@@ -1,5 +1,5 @@
 /**
- * Lightweight Korean voice announcer backed by the Web Speech API.
+ * Lightweight English voice announcer backed by the Web Speech API.
  * Mirrors the sound engine's mute state and handles mobile Safari / Chrome
  * user-gesture unlocking safely so missing TTS never interrupts gameplay.
  */
@@ -14,19 +14,20 @@ function getSynth(): SpeechSynthesis | null {
   return window.speechSynthesis
 }
 
-function pickKoreanVoice(synth: SpeechSynthesis): SpeechSynthesisVoice | null {
+function pickEnglishVoice(synth: SpeechSynthesis): SpeechSynthesisVoice | null {
   try {
     const voices = synth.getVoices()
     if (!voices.length) return cachedVoice
 
-    const koVoices = voices.filter((v) => v.lang.toLowerCase().startsWith('ko'))
-    if (!koVoices.length) return null
+    const enVoices = voices.filter((v) => v.lang.toLowerCase().startsWith('en'))
+    if (!enVoices.length) return null
 
-    // Prefer natural Korean voices commonly installed on iOS, Android, macOS, and Chrome.
+    // Prefer natural, friendly US English voices installed on iOS, Android, macOS, and Chrome.
     const preferred =
-      koVoices.find((v) => /yuna|sora|google|samsung|sunhi|injoon/i.test(v.name)) ??
-      koVoices.find((v) => v.localService) ??
-      koVoices[0]!
+      enVoices.find((v) => /samantha|ava|zoe|aria|google us english|alex|siri/i.test(v.name)) ??
+      enVoices.find((v) => v.lang.toLowerCase() === 'en-us' && v.localService) ??
+      enVoices.find((v) => v.lang.toLowerCase() === 'en-us') ??
+      enVoices[0]!
 
     cachedVoice = preferred
     return preferred
@@ -58,10 +59,10 @@ export function unlockVoice() {
   if (!synth) return
   try {
     if (!cachedVoice) {
-      pickKoreanVoice(synth)
+      pickEnglishVoice(synth)
       if ('onvoiceschanged' in synth && !synth.onvoiceschanged) {
         synth.onvoiceschanged = () => {
-          pickKoreanVoice(synth)
+          pickEnglishVoice(synth)
         }
       }
     }
@@ -71,7 +72,7 @@ export function unlockVoice() {
     // A silent empty utterance inside the gesture call stack unlocks iOS Safari TTS.
     if (typeof SpeechSynthesisUtterance !== 'undefined' && !synth.speaking) {
       const primer = new SpeechSynthesisUtterance(' ')
-      primer.lang = 'ko-KR'
+      primer.lang = 'en-US'
       primer.volume = 0
       primer.rate = 10
       synth.speak(primer)
@@ -105,8 +106,17 @@ export interface SpeakOptions {
   volume?: number
 }
 
-/** Speaks a Korean action message clearly for kids, cancelling any prior line. */
-export function speakKorean(rawText: string, opts: SpeakOptions = {}) {
+/** Converts the robot name to a clean English-pronounceable name for en-US TTS. */
+export function englishRobotName(robotName: string): string {
+  const trimmed = robotName.trim()
+  if (!trimmed || trimmed === '코코봇') return 'Coco Bot'
+  // Use custom name directly if it uses Latin letters/numbers, otherwise fall back cleanly.
+  if (/^[A-Za-z0-9\s-]+$/.test(trimmed)) return trimmed
+  return 'Hero Bot'
+}
+
+/** Speaks an English action message clearly for kids, cancelling any prior line. */
+export function speakEnglish(rawText: string, opts: SpeakOptions = {}) {
   if (voiceMuted) return
   const synth = getSynth()
   if (!synth || typeof SpeechSynthesisUtterance === 'undefined') return
@@ -120,11 +130,11 @@ export function speakKorean(rawText: string, opts: SpeakOptions = {}) {
     if (voiceMuted) return
     try {
       const utterance = new SpeechSynthesisUtterance(text)
-      utterance.lang = 'ko-KR'
-      const voice = pickKoreanVoice(synth)
+      utterance.lang = 'en-US'
+      const voice = pickEnglishVoice(synth)
       if (voice) utterance.voice = voice
-      utterance.rate = opts.rate ?? 1.04
-      utterance.pitch = opts.pitch ?? 1.14
+      utterance.rate = opts.rate ?? 1.02
+      utterance.pitch = opts.pitch ?? 1.12
       utterance.volume = opts.volume ?? 1
       synth.speak(utterance)
     } catch {

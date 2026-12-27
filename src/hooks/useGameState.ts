@@ -20,15 +20,24 @@ import {
 } from '../storage/gameStore'
 import {
   CELEBRATE_LABELS,
+  CELEBRATE_VOICE_EN,
   pickCelebrateAction,
   type CelebrateEvent,
 } from '../types/celebrate'
-import type { GameState, PartEvent, PartId } from '../types/game'
-import { playCelebrate, stopCelebrate } from '../audio/celebrate'
+import { PART_LABELS_EN, type GameState, type PartEvent, type PartId } from '../types/game'
+import {
+  playCelebrate,
+  playDockingSfx,
+  playMissionCompleteFanfare,
+  stopCelebrate,
+} from '../audio/celebrate'
 import { playSfx } from '../audio/soundEngine'
 import { hasWebGL } from '../utils/webgl'
 
 export type HeroStage = 'idle' | 'action' | 'ceremony'
+
+/** Delay after the 7th part docks so the kid sees it snap on and hears the success fanfare first. */
+const HERO_LAUNCH_FANFARE_MS = 2300
 
 export function useGameState() {
   const [state, setState] = useState<GameState>(() => loadState())
@@ -40,6 +49,16 @@ export function useGameState() {
   // Actions read from this instead of a setState updater so that firing dock
   // events stays a plain side effect, and rapid taps never lose a stamp.
   const latest = useRef(state)
+  const heroLaunchTimer = useRef<number | null>(null)
+
+  const cancelHeroLaunch = useCallback(() => {
+    if (heroLaunchTimer.current !== null) {
+      window.clearTimeout(heroLaunchTimer.current)
+      heroLaunchTimer.current = null
+    }
+  }, [])
+
+  useEffect(() => () => cancelHeroLaunch(), [cancelHeroLaunch])
 
   useEffect(() => {
     latest.current = state
@@ -81,11 +100,25 @@ export function useGameState() {
         opts,
       )
       if (completedRobot) {
+        cancelHeroLaunch()
         stopCelebrate()
         commit(next)
         setCelebrateEvent(null)
-        setDockEvent(null)
-        setHeroStage('action')
+
+        // 1) Dock the 7th part on camera with mechanical SFX + strong tactile vibration.
+        navigator.vibrate?.([50, 40, 80, 40, 140])
+        if (docked) {
+          setDockEvent(docked)
+          if (!hasWebGL()) playDockingSfx()
+        }
+
+        // 2) Play the mission-complete success fanfare + English callout, then launch HeroActionShow.
+        const partEn = docked ? PART_LABELS_EN[docked.partId] : 'Final part'
+        playMissionCompleteFanfare(380, `${partEn} locked on! Mission complete!`)
+        heroLaunchTimer.current = window.setTimeout(() => {
+          heroLaunchTimer.current = null
+          setHeroStage('action')
+        }, HERO_LAUNCH_FANFARE_MS)
         return
       }
       if (missionComplete) {
@@ -96,10 +129,18 @@ export function useGameState() {
           engineerMessage: `${next.engineerMessage} ${label}`,
         })
         setCelebrateEvent({ action, key: Date.now(), label })
-        // In 3D mode, let the part lock-in sequence (servo -> clank -> lock -> powerUp)
-        // land first so the celebration SFX and Korean voice follow cleanly instead of clashing.
-        playCelebrate(action, docked && hasWebGL() ? 480 : 0, `${next.engineerMessage} ${label}`)
-        navigator.vibrate?.([40, 40, 60, 40, 120])
+        // Tactile vibration + mechanical docking SFX when the mission's robot part attaches.
+        navigator.vibrate?.([45, 35, 80, 40, 140])
+        if (docked && !hasWebGL()) playDockingSfx()
+
+        // Let the part lock-in sequence (servo -> clank -> lock -> powerUp) land first,
+        // then play the victory chime, move SFX, and English voice line cleanly.
+        const partEn = docked ? PART_LABELS_EN[docked.partId] : 'Robot part'
+        playCelebrate(
+          action,
+          docked ? 480 : 0,
+          `${partEn} locked on! ${CELEBRATE_VOICE_EN[action]}`,
+        )
       } else {
         commit(next)
         if ((next.missionProgress[missionId] ?? 0) > (base.missionProgress[missionId] ?? 0)) {
@@ -108,15 +149,17 @@ export function useGameState() {
       }
       if (docked) setDockEvent(docked)
     },
-    [commit, current],
+    [cancelHeroLaunch, commit, current],
   )
 
   const unstamp = useCallback(
     (missionId: string) => {
+      cancelHeroLaunch()
       const base = current()
       const { state: next, undocked } = unstampMission(base, missionId)
       commit(next)
       if (undocked) {
+        stopCelebrate()
         setUndockEvent(undocked)
         // In 3D mode, RobotStage triggers assembly.flyOut() which already plays detach + servo.
         if (!hasWebGL()) playSfx('detach')
@@ -124,7 +167,7 @@ export function useGameState() {
         playSfx('detach')
       }
     },
-    [commit, current],
+    [cancelHeroLaunch, commit, current],
   )
 
   const startCooling = useCallback(
@@ -139,7 +182,11 @@ export function useGameState() {
       const base = current()
       const next = forcePart(base, partId, docked)
       commit(next)
-      if (docked && base.parts[partId] === 0) setDockEvent({ partId, key: Date.now() })
+      if (docked && base.parts[partId] === 0) {
+        navigator.vibrate?.([45, 35, 80, 40, 140])
+        setDockEvent({ partId, key: Date.now() })
+        if (!hasWebGL()) playDockingSfx()
+      }
       if (!docked && base.parts[partId] === 1) setUndockEvent({ partId, key: Date.now() })
       if (isComplete(next) && !next.heroCelebrated) setHeroStage('action')
     },
@@ -167,22 +214,24 @@ export function useGameState() {
   }, [update])
 
   const hardReset = useCallback(() => {
+    cancelHeroLaunch()
     stopCelebrate()
     commit(resetGame())
     setDockEvent(null)
     setUndockEvent(null)
     setCelebrateEvent(null)
     setHeroStage('idle')
-  }, [commit])
+  }, [cancelHeroLaunch, commit])
 
   const clearMissions = useCallback(() => {
+    cancelHeroLaunch()
     stopCelebrate()
     update(resetMissions)
     setDockEvent(null)
     setUndockEvent(null)
     setCelebrateEvent(null)
     setHeroStage('idle')
-  }, [update])
+  }, [cancelHeroLaunch, update])
 
   const setDailyLimit = useCallback(
     (n: number) => update((s) => ({ ...s, dailyMissionLimit: Math.max(1, Math.min(7, n)) })),

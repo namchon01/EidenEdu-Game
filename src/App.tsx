@@ -45,12 +45,12 @@ export default function App() {
     game.stamp(id)
   }
 
-  // Mission stamps sit below the fold — scroll the hangar into view so the kid sees the action.
+  // Mission stamps sit below the fold — scroll the hangar into view so the kid sees the part dock & celebrate.
   useEffect(() => {
-    if (!game.celebrateEvent) return
+    if (!game.celebrateEvent && !game.dockEvent) return
     const hangar = document.getElementById('robot-hangar')
     hangar?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-  }, [game.celebrateEvent])
+  }, [game.celebrateEvent, game.dockEvent])
 
   // Bring the hangar to the top behind the full-screen show so returning from HeroCeremony lands on the completed robot.
   useEffect(() => {

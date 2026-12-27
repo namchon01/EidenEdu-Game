@@ -67,6 +67,16 @@ export const PART_LABELS: Record<PartId, string> = {
   booster: '기록의 날개',
 }
 
+export const PART_LABELS_EN: Record<PartId, string> = {
+  feet: 'Tidy Feet',
+  legs: 'Promise Legs',
+  body: 'Healthy Heart',
+  arms: 'Helper Arms',
+  head: 'Respect Head',
+  shield: 'Calm Shield',
+  booster: 'Story Wings',
+}
+
 /** Stamps needed before a mission finishes and its part snaps on. */
 export const GOAL_TOTAL = 3
 export const STORAGE_KEY = 'robot-habit-hangar-v1'
