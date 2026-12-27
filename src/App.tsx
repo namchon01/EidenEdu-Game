@@ -42,7 +42,6 @@ export default function App() {
   const handleStamp = (id: string) => {
     // Unlock in the same tap stack so iOS allows the first SFX.
     void unlockAudio()
-    playSfx('tap')
     game.stamp(id)
   }
 
@@ -62,7 +61,6 @@ export default function App() {
 
   const handleUnstamp = (id: string) => {
     void unlockAudio()
-    playSfx('detach')
     game.unstamp(id)
   }
 
@@ -145,7 +143,11 @@ export default function App() {
           >
             <button
               type="button"
-              onClick={game.clearMissions}
+              onClick={() => {
+                void unlockAudio()
+                if (stamps > 0) playSfx('detach')
+                game.clearMissions()
+              }}
               aria-label="미션 도장 모두 리셋"
               className="inline-flex min-h-10 items-center gap-1.5 border-r border-white/10 px-4 text-[13px] font-semibold tracking-wide text-rose-100/90 transition hover:bg-rose-400/15 active:bg-rose-400/25"
             >
@@ -154,7 +156,11 @@ export default function App() {
             </button>
             <button
               type="button"
-              onClick={() => setShopOpen(true)}
+              onClick={() => {
+                void unlockAudio()
+                playSfx('tap')
+                setShopOpen(true)
+              }}
               className="inline-flex min-h-10 items-center gap-1.5 px-4 text-[13px] font-semibold tracking-wide text-amber-50/95 transition hover:bg-amber-300/15 active:bg-amber-300/25"
             >
               <Gift className="size-3.5 opacity-90" strokeWidth={2.25} />

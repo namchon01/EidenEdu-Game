@@ -24,7 +24,9 @@ import {
   type CelebrateEvent,
 } from '../types/celebrate'
 import type { GameState, PartEvent, PartId } from '../types/game'
-import { playCelebrate } from '../audio/celebrate'
+import { playCelebrate, stopCelebrate } from '../audio/celebrate'
+import { playSfx } from '../audio/soundEngine'
+import { hasWebGL } from '../utils/webgl'
 
 export type HeroStage = 'idle' | 'action' | 'ceremony'
 
@@ -72,12 +74,14 @@ export function useGameState() {
 
   const stamp = useCallback(
     (missionId: string, opts?: { force?: boolean }) => {
+      const base = current()
       const { state: next, docked, completedRobot, missionComplete } = stampMission(
-        current(),
+        base,
         missionId,
         opts,
       )
       if (completedRobot) {
+        stopCelebrate()
         commit(next)
         setCelebrateEvent(null)
         setDockEvent(null)
@@ -92,10 +96,15 @@ export function useGameState() {
           engineerMessage: `${next.engineerMessage} ${label}`,
         })
         setCelebrateEvent({ action, key: Date.now(), label })
-        playCelebrate(action)
+        // In 3D mode, let the part lock-in sequence (servo -> clank -> lock -> powerUp)
+        // land first so the celebration SFX follows cleanly instead of clashing.
+        playCelebrate(action, docked && hasWebGL() ? 480 : 0)
         navigator.vibrate?.([40, 40, 60, 40, 120])
       } else {
         commit(next)
+        if ((next.missionProgress[missionId] ?? 0) > (base.missionProgress[missionId] ?? 0)) {
+          playSfx('tap')
+        }
       }
       if (docked) setDockEvent(docked)
     },
@@ -104,9 +113,16 @@ export function useGameState() {
 
   const unstamp = useCallback(
     (missionId: string) => {
-      const { state: next, undocked } = unstampMission(current(), missionId)
+      const base = current()
+      const { state: next, undocked } = unstampMission(base, missionId)
       commit(next)
-      if (undocked) setUndockEvent(undocked)
+      if (undocked) {
+        setUndockEvent(undocked)
+        // In 3D mode, RobotStage triggers assembly.flyOut() which already plays detach + servo.
+        if (!hasWebGL()) playSfx('detach')
+      } else if ((next.missionProgress[missionId] ?? 0) < (base.missionProgress[missionId] ?? 0)) {
+        playSfx('detach')
+      }
     },
     [commit, current],
   )
@@ -151,6 +167,7 @@ export function useGameState() {
   }, [update])
 
   const hardReset = useCallback(() => {
+    stopCelebrate()
     commit(resetGame())
     setDockEvent(null)
     setUndockEvent(null)
@@ -159,6 +176,7 @@ export function useGameState() {
   }, [commit])
 
   const clearMissions = useCallback(() => {
+    stopCelebrate()
     update(resetMissions)
     setDockEvent(null)
     setUndockEvent(null)

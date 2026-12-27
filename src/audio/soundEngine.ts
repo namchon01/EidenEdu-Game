@@ -19,6 +19,7 @@ let master: GainNode | null = null
 let noise: AudioBuffer | null = null
 let muted = false
 let unlocked = false
+let resumePromise: Promise<boolean> | null = null
 
 type AudioContextCtor = typeof AudioContext
 
@@ -28,15 +29,52 @@ function getContextCtor(): AudioContextCtor | null {
   return window.AudioContext ?? w.webkitAudioContext ?? null
 }
 
+function resetContextRefs() {
+  ctx = null
+  master = null
+  noise = null
+  unlocked = false
+  resumePromise = null
+}
+
 function getContext(): AudioContext | null {
-  if (ctx) return ctx
+  if (ctx) {
+    if (ctx.state === 'closed') {
+      resetContextRefs()
+    } else {
+      return ctx
+    }
+  }
   const Ctor = getContextCtor()
   if (!Ctor) return null
   try {
-    ctx = new Ctor()
-    master = ctx.createGain()
-    master.gain.value = muted ? 0 : 0.85
-    master.connect(ctx.destination)
+    const nextCtx = new Ctor()
+    const nextMaster = nextCtx.createGain()
+    nextMaster.gain.value = muted ? 0 : 0.85
+
+    // Soft limiter protects phone speakers and kids' ears when chords or rapid SFX overlap.
+    const nextComp = nextCtx.createDynamicsCompressor()
+    nextComp.threshold.value = -10
+    nextComp.knee.value = 12
+    nextComp.ratio.value = 8
+    nextComp.attack.value = 0.003
+    nextComp.release.value = 0.15
+
+    nextMaster.connect(nextComp)
+    nextComp.connect(nextCtx.destination)
+
+    nextCtx.onstatechange = () => {
+      if (ctx !== nextCtx) return
+      if (nextCtx.state === 'closed') {
+        resetContextRefs()
+        return
+      }
+      unlocked = nextCtx.state === 'running'
+    }
+
+    ctx = nextCtx
+    master = nextMaster
+    unlocked = nextCtx.state === 'running'
     return ctx
   } catch {
     return null
@@ -50,6 +88,13 @@ function primeSilentBuffer(c: AudioContext) {
     const src = c.createBufferSource()
     src.buffer = buffer
     src.connect(c.destination)
+    src.onended = () => {
+      try {
+        src.disconnect()
+      } catch {
+        // Already disconnected.
+      }
+    }
     src.start(0)
   } catch {
     // Ignore — resume alone is enough on most Android browsers.
@@ -71,6 +116,35 @@ function preferPlaybackAudioSession() {
   }
 }
 
+function resumeContext(c: AudioContext): Promise<boolean> {
+  if (c.state === 'running') {
+    unlocked = true
+    return Promise.resolve(true)
+  }
+  if (resumePromise) return resumePromise
+
+  // Prime synchronously inside the user-gesture call stack before awaiting resume().
+  primeSilentBuffer(c)
+
+  resumePromise = c
+    .resume()
+    .then(() => {
+      preferPlaybackAudioSession()
+      primeSilentBuffer(c)
+      unlocked = c.state === 'running'
+      return unlocked
+    })
+    .catch(() => {
+      unlocked = c.state === 'running'
+      return unlocked
+    })
+    .finally(() => {
+      resumePromise = null
+    })
+
+  return resumePromise
+}
+
 /**
  * Browsers only allow audio to start from a user gesture. Call this from
  * pointer/touch handlers; mobile Safari also needs a silent buffer kick.
@@ -79,15 +153,12 @@ export async function unlockAudio(): Promise<boolean> {
   preferPlaybackAudioSession()
   const c = getContext()
   if (!c) return false
-  try {
-    if (c.state === 'suspended') await c.resume()
-    preferPlaybackAudioSession()
+  if (c.state === 'running') {
     primeSilentBuffer(c)
-    unlocked = c.state === 'running'
-    return unlocked
-  } catch {
-    return false
+    unlocked = true
+    return true
   }
+  return resumeContext(c)
 }
 
 export function isAudioUnlocked() {
@@ -96,14 +167,15 @@ export function isAudioUnlocked() {
 
 export function setMuted(next: boolean) {
   muted = next
-  if (master && ctx) {
+  if (master && ctx && ctx.state !== 'closed') {
     master.gain.setTargetAtTime(next ? 0 : 0.85, ctx.currentTime, 0.02)
   }
 }
 
 function getNoise(c: AudioContext): AudioBuffer {
-  if (noise) return noise
-  const buffer = c.createBuffer(1, Math.floor(c.sampleRate * 0.7), c.sampleRate)
+  if (noise && noise.sampleRate === c.sampleRate) return noise
+  // 2 seconds of white noise (plus looping in burst) avoids premature cutoffs on long cymbals.
+  const buffer = c.createBuffer(1, Math.floor(c.sampleRate * 2), c.sampleRate)
   const data = buffer.getChannelData(0)
   for (let i = 0; i < data.length; i += 1) data[i] = Math.random() * 2 - 1
   noise = buffer
@@ -125,7 +197,7 @@ function tone(c: AudioContext, out: AudioNode, o: ToneOptions) {
   const osc = c.createOscillator()
   const gain = c.createGain()
   const t0 = c.currentTime + o.start
-  const attack = o.attack ?? 0.008
+  const attack = Math.min(o.attack ?? 0.008, o.duration * 0.5)
 
   osc.type = o.type ?? 'sine'
   osc.frequency.setValueAtTime(o.from, t0)
@@ -134,12 +206,13 @@ function tone(c: AudioContext, out: AudioNode, o: ToneOptions) {
   }
 
   gain.gain.setValueAtTime(0.0001, t0)
-  gain.gain.exponentialRampToValueAtTime(o.peak, t0 + attack)
+  gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, o.peak), t0 + attack)
   gain.gain.exponentialRampToValueAtTime(0.0001, t0 + o.duration)
 
+  let biquad: BiquadFilterNode | null = null
   let node: AudioNode = gain
   if (o.filter) {
-    const biquad = c.createBiquadFilter()
+    biquad = c.createBiquadFilter()
     biquad.type = o.filter.type
     biquad.frequency.value = o.filter.frequency
     if (o.filter.q !== undefined) biquad.Q.value = o.filter.q
@@ -149,6 +222,15 @@ function tone(c: AudioContext, out: AudioNode, o: ToneOptions) {
 
   osc.connect(gain)
   node.connect(out)
+  osc.onended = () => {
+    try {
+      osc.disconnect()
+      gain.disconnect()
+      biquad?.disconnect()
+    } catch {
+      // Ignore already-disconnected nodes.
+    }
+  }
   osc.start(t0)
   osc.stop(t0 + o.duration + 0.05)
 }
@@ -166,8 +248,10 @@ function burst(c: AudioContext, out: AudioNode, o: BurstOptions) {
   const gain = c.createGain()
   const biquad = c.createBiquadFilter()
   const t0 = c.currentTime + o.start
+  const attack = Math.min(0.006, o.duration * 0.5)
 
   src.buffer = getNoise(c)
+  src.loop = true
   biquad.type = o.filter.type
   biquad.frequency.setValueAtTime(o.filter.frequency, t0)
   if (o.filter.q !== undefined) biquad.Q.value = o.filter.q
@@ -176,12 +260,21 @@ function burst(c: AudioContext, out: AudioNode, o: BurstOptions) {
   }
 
   gain.gain.setValueAtTime(0.0001, t0)
-  gain.gain.exponentialRampToValueAtTime(o.peak, t0 + 0.006)
+  gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, o.peak), t0 + attack)
   gain.gain.exponentialRampToValueAtTime(0.0001, t0 + o.duration)
 
   src.connect(biquad)
   biquad.connect(gain)
   gain.connect(out)
+  src.onended = () => {
+    try {
+      src.disconnect()
+      biquad.disconnect()
+      gain.disconnect()
+    } catch {
+      // Ignore already-disconnected nodes.
+    }
+  }
   src.start(t0)
   src.stop(t0 + o.duration + 0.05)
 }
@@ -468,24 +561,20 @@ export function playSfx(name: SfxName) {
   if (!c || !master) return
 
   const run = () => {
+    if (muted || !master || c.state !== 'running') return
     try {
-      RECIPES[name](c, master!)
+      RECIPES[name](c, master)
     } catch {
       // A failed sound effect should never interrupt gameplay.
     }
   }
 
-  // Mobile Safari drops sounds scheduled before resume() finishes.
-  if (c.state === 'suspended') {
-    void c
-      .resume()
-      .then(() => {
-        preferPlaybackAudioSession()
-        primeSilentBuffer(c)
-        unlocked = c.state === 'running'
-        run()
-      })
-      .catch(() => {})
+  // Mobile Safari drops sounds scheduled before resume() finishes and can also
+  // leave the context in 'interrupted' after backgrounding or phone calls.
+  if (c.state !== 'running') {
+    void resumeContext(c).then((ok) => {
+      if (ok) run()
+    })
     return
   }
 

@@ -10,6 +10,7 @@ export function SoundToggle({ soundOn, onToggle }: SoundToggleProps) {
   return (
     <button
       type="button"
+      data-sound-toggle
       onClick={onToggle}
       aria-pressed={soundOn}
       aria-label={soundOn ? '소리 끄기' : '소리 켜기'}

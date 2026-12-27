@@ -63,49 +63,67 @@ export interface Assembly {
 export function useAssembly(): Assembly {
   const [phases, setPhases] = useState<Record<PartId, PartPhase>>(initialPhases)
   const offsets = useRef<Record<PartId, Vector3>>(initialOffsets())
-  const timers = useRef<number[]>([])
+  const timers = useRef(new Map<PartId | 'global', Set<number>>())
 
-  const later = useCallback((fn: () => void, ms: number) => {
-    const id = window.setTimeout(fn, ms)
-    timers.current.push(id)
+  const cancelTimers = useCallback((scope?: PartId | 'global') => {
+    if (scope) {
+      const bucket = timers.current.get(scope)
+      if (!bucket) return
+      for (const id of bucket) window.clearTimeout(id)
+      bucket.clear()
+      return
+    }
+    for (const bucket of timers.current.values()) {
+      for (const id of bucket) window.clearTimeout(id)
+      bucket.clear()
+    }
   }, [])
 
-  useEffect(
-    () => () => {
-      for (const id of timers.current) window.clearTimeout(id)
-      timers.current = []
-    },
-    [],
-  )
+  const later = useCallback((scope: PartId | 'global', fn: () => void, ms: number) => {
+    let bucket = timers.current.get(scope)
+    if (!bucket) {
+      bucket = new Set<number>()
+      timers.current.set(scope, bucket)
+    }
+    const id = window.setTimeout(() => {
+      bucket?.delete(id)
+      fn()
+    }, ms)
+    bucket.add(id)
+  }, [])
+
+  useEffect(() => () => cancelTimers(), [cancelTimers])
 
   const detach = useCallback(
     (id: PartId) => {
       void unlockAudio()
+      cancelTimers(id)
       offsets.current[id].set(...DETACH_OFFSETS[id])
       setPhases((prev) => ({ ...prev, [id]: 'detached' }))
       playSfx('detach')
-      later(() => playSfx('servo'), 60)
+      later(id, () => playSfx('servo'), 60)
     },
-    [later],
+    [cancelTimers, later],
   )
 
   const dock = useCallback(
     (id: PartId) => {
       void unlockAudio()
+      cancelTimers(id)
       offsets.current[id].set(0, 0, 0)
       playSfx('servo')
-      later(() => playSfx('clank'), 180)
-      later(() => playSfx('lock'), 300)
+      later(id, () => playSfx('clank'), 180)
+      later(id, () => playSfx('lock'), 300)
       setPhases((prev) => {
         if (prev[id] === 'docked') return prev
         const next = { ...prev, [id]: 'docked' as PartPhase }
         if (PART_ORDER.every((p) => next[p] === 'docked')) {
-          later(() => playSfx('powerUp'), 420)
+          later('global', () => playSfx('powerUp'), 420)
         }
         return next
       })
     },
-    [later],
+    [cancelTimers, later],
   )
 
   const toggle = useCallback(
@@ -116,11 +134,15 @@ export function useAssembly(): Assembly {
     [phases, detach, dock],
   )
 
-  const beginDrag = useCallback((id: PartId) => {
-    void unlockAudio()
-    playSfx('tap')
-    setPhases((prev) => ({ ...prev, [id]: 'dragging' }))
-  }, [])
+  const beginDrag = useCallback(
+    (id: PartId) => {
+      void unlockAudio()
+      cancelTimers(id)
+      playSfx('tap')
+      setPhases((prev) => ({ ...prev, [id]: 'dragging' }))
+    },
+    [cancelTimers],
+  )
 
   const endDrag = useCallback(
     (id: PartId) => {
@@ -128,22 +150,25 @@ export function useAssembly(): Assembly {
         dock(id)
         return
       }
+      cancelTimers(id)
       setPhases((prev) => ({ ...prev, [id]: 'detached' }))
       playSfx('servo')
     },
-    [dock],
+    [cancelTimers, dock],
   )
 
   const dockAll = useCallback(() => {
     void unlockAudio()
+    cancelTimers()
     for (const id of PART_ORDER) offsets.current[id].set(0, 0, 0)
     setPhases(initialPhases())
     playSfx('clank')
-    later(() => playSfx('powerUp'), 260)
-  }, [later])
+    later('global', () => playSfx('powerUp'), 260)
+  }, [cancelTimers, later])
 
   const explodeAll = useCallback(() => {
     void unlockAudio()
+    cancelTimers()
     const next = {} as Record<PartId, PartPhase>
     for (const id of PART_ORDER) {
       offsets.current[id].set(...DETACH_OFFSETS[id])
@@ -151,8 +176,8 @@ export function useAssembly(): Assembly {
     }
     setPhases(next)
     playSfx('detach')
-    later(() => playSfx('servo'), 90)
-  }, [later])
+    later('global', () => playSfx('servo'), 90)
+  }, [cancelTimers, later])
 
   /**
    * Mission reward: lock the part on in place.
@@ -161,30 +186,36 @@ export function useAssembly(): Assembly {
    */
   const flyIn = useCallback(
     (id: PartId) => {
+      cancelTimers(id)
       offsets.current[id].set(0, 0, 0)
       setPhases((prev) => ({ ...prev, [id]: 'docked' }))
       playSfx('servo')
-      later(() => playSfx('clank'), 120)
-      later(() => playSfx('lock'), 240)
-      later(() => playSfx('powerUp'), 380)
+      later(id, () => playSfx('clank'), 110)
+      later(id, () => playSfx('lock'), 220)
+      later(id, () => playSfx('powerUp'), 340)
     },
-    [later],
+    [cancelTimers, later],
   )
 
   /** A deducted stamp: the part is thrown off before fading back to a hologram. */
   const flyOut = useCallback(
     (id: PartId) => {
+      cancelTimers(id)
       const [x, y, z] = DETACH_OFFSETS[id]
       offsets.current[id].set(x * 2.2 - 0.6, y * 2.2 + 0.7, z * 2.2 + 0.7)
       setPhases((prev) => ({ ...prev, [id]: 'detached' }))
       playSfx('detach')
-      later(() => playSfx('servo'), 90)
-      later(() => {
-        offsets.current[id].set(0, 0, 0)
-        setPhases((prev) => ({ ...prev, [id]: 'docked' }))
-      }, 720)
+      later(id, () => playSfx('servo'), 90)
+      later(
+        id,
+        () => {
+          offsets.current[id].set(0, 0, 0)
+          setPhases((prev) => ({ ...prev, [id]: 'docked' }))
+        },
+        720,
+      )
     },
-    [later],
+    [cancelTimers, later],
   )
 
   return {

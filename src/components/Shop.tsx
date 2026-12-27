@@ -55,7 +55,11 @@ export function Shop({
           <h2 className="font-display text-2xl font-extrabold">선물 상점</h2>
           <button
             type="button"
-            onClick={onClose}
+            onClick={() => {
+              void unlockAudio()
+              playSfx('tap')
+              onClose()
+            }}
             className="min-h-11 rounded-xl bg-white/10 px-4 font-bold"
           >
             닫기

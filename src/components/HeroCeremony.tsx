@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { playSfx } from '../audio/soundEngine'
+import { playSfx, unlockAudio } from '../audio/soundEngine'
 
 interface HeroCeremonyProps {
   robotName: string
@@ -11,10 +11,11 @@ export function HeroCeremony({ robotName, onDone, onOpenShop }: HeroCeremonyProp
   const [phase, setPhase] = useState(0)
 
   useEffect(() => {
-    playSfx('powerUp')
+    // Soft shimmer bridges from HeroActionShow's rocket boost straight into the parade fanfare.
+    playSfx('sparkle')
     const timers = [
       window.setTimeout(() => setPhase(1), 600),
-      window.setTimeout(() => playSfx('fanfare'), 620),
+      window.setTimeout(() => playSfx('fanfare'), 560),
       window.setTimeout(() => setPhase(2), 1600),
     ]
     return () => {
@@ -63,14 +64,22 @@ export function HeroCeremony({ robotName, onDone, onOpenShop }: HeroCeremonyProp
       >
         <button
           type="button"
-          onClick={onOpenShop}
+          onClick={() => {
+            void unlockAudio()
+            playSfx('tap')
+            onOpenShop()
+          }}
           className="min-h-14 rounded-2xl bg-gradient-to-r from-amber-300 to-orange-400 font-display text-lg font-extrabold text-slate-900"
         >
           선물 받으러 가기
         </button>
         <button
           type="button"
-          onClick={onDone}
+          onClick={() => {
+            void unlockAudio()
+            playSfx('tap')
+            onDone()
+          }}
           className="min-h-12 rounded-2xl bg-white/10 font-display font-bold text-white"
         >
           격납고로 돌아가기

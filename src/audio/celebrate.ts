@@ -6,17 +6,37 @@ const ACTION_SOUNDS: Record<CelebrateAction, SfxName[]> = {
   spin: ['whoosh', 'yay'],
   wave: ['servo', 'sparkle', 'cheer'],
   dance: ['yay', 'wiggle', 'sparkle'],
-  boost: ['whoosh', 'powerUp', 'cheer'],
+  boost: ['whoosh', 'sparkle', 'cheer'],
   wiggle: ['wiggle', 'boing'],
 }
 
+const activeCelebrateTimers = new Set<number>()
+
+/** Cancels any pending single-mission celebration SFX cues. */
+export function stopCelebrate() {
+  for (const id of activeCelebrateTimers) window.clearTimeout(id)
+  activeCelebrateTimers.clear()
+}
+
 /** Plays a short kid-friendly SFX chain for a single mission victory move. */
-export function playCelebrate(action: CelebrateAction) {
+export function playCelebrate(action: CelebrateAction, delayMs = 0): () => void {
+  stopCelebrate()
   void unlockAudio()
   const sounds = ACTION_SOUNDS[action]
-  sounds.forEach((name, i) => {
-    window.setTimeout(() => playSfx(name), i * 160)
+  const timers = sounds.map((name, i) => {
+    const id = window.setTimeout(() => {
+      activeCelebrateTimers.delete(id)
+      playSfx(name)
+    }, delayMs + i * 210)
+    activeCelebrateTimers.add(id)
+    return id
   })
+  return () => {
+    for (const id of timers) {
+      window.clearTimeout(id)
+      activeCelebrateTimers.delete(id)
+    }
+  }
 }
 
 const HERO_SHOW_CUES: Array<{ at: number; sfx: SfxName }> = [
@@ -40,6 +60,7 @@ const HERO_SHOW_CUES: Array<{ at: number; sfx: SfxName }> = [
  * victory sequence. Returns a cleanup function that cancels queued cues.
  */
 export function playHeroActionShow(): () => void {
+  stopCelebrate()
   void unlockAudio()
   const timers = HERO_SHOW_CUES.map(({ at, sfx }) => window.setTimeout(() => playSfx(sfx), at))
   return () => {

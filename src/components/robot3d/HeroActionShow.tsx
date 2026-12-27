@@ -3,6 +3,7 @@ import { Canvas, useFrame, useStore, useThree } from '@react-three/fiber'
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { DoubleSide, type Group, type Mesh, type PerspectiveCamera } from 'three'
 import { playHeroActionShow } from '../../audio/celebrate'
+import { unlockAudio } from '../../audio/soundEngine'
 import { PART_ANCHORS } from '../../hooks/useAssembly'
 import { useReducedMotion } from '../../hooks/useReducedMotion'
 import type { GameMode, PartId } from '../../types/game'
@@ -287,16 +288,17 @@ export function HeroActionShow({
     return () => window.clearTimeout(id)
   }, [ready])
 
-  // Start celebratory audio right away (inside the user's tap session for iOS Safari).
+  // Arm audio right away (inside the user's tap session for iOS Safari).
   useEffect(() => {
-    const stopAudio = playHeroActionShow()
-    navigator.vibrate?.([50, 40, 50, 40, 120])
-    return stopAudio
+    void unlockAudio()
   }, [])
 
-  // Run the full 5-second visual countdown & stage cues once the robot is visible on screen.
+  // Run the full 5-second visual countdown, stage cues, and synced audio once the robot is visible on screen.
   useEffect(() => {
     if (!ready) return
+
+    const stopAudio = playHeroActionShow()
+    navigator.vibrate?.([50, 40, 50, 40, 120])
 
     const stageTimers = STAGE_CUES.slice(0, -1).map((cue, idx) =>
       window.setTimeout(() => setStageIndex(idx + 1), cue.untilMs),
@@ -309,6 +311,7 @@ export function HeroActionShow({
     const finishTimer = window.setTimeout(onComplete, HERO_ACTION_DURATION_MS)
 
     return () => {
+      stopAudio()
       for (const id of stageTimers) window.clearTimeout(id)
       for (const id of countdownTimers) window.clearTimeout(id)
       window.clearTimeout(finishTimer)
